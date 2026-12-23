@@ -1,6 +1,6 @@
 # Proposed Architecture — Milestone 1 Review
 
-**Status:** Stack and shared-commerce direction approved on 2026-12-23; detailed auth, high-value confirmation, policy semantics, provider, and deployment choices remain open. No implementation has begun.
+**Status:** Stack, shared-commerce direction, first-party OAuth direction, policy defaults, high-value confirmation flow, normalized relational schema, and preview lifetimes approved by the owner. SQLAlchemy metadata, Alembic migrations, local PostgreSQL, and dataset seed ingestion are implemented. Provider is deferred to the agent milestone; deployment vendor is deferred to deployment planning.
 
 ## Goals and boundaries
 
@@ -64,24 +64,42 @@ For totals above ₹2,000, the backend confirmation state must require an additi
 
 ## Proposed data model
 
-Candidate normalized tables (names illustrative):
+Approved normalized tables (implemented as SQLAlchemy metadata):
 
 | Entity | Key relationships and constraints |
 |---|---|
-| `users` | internal UUID primary key; unique normalized login identifier; password hash; timestamps/status |
-| `user_profiles` | one-to-one FK to user; diet enum; allergens as normalized rows or validated array; budget; city |
-| `addresses` | FK to user; address text and optional validated coordinates; default marker constrained per user |
-| `restaurants` | stable source `R###` unique ID; structured fields; coordinates; open flag/hours |
-| `dishes` | stable source `D####` unique ID; FK to restaurant; typed diet/Jain/spice/allergen/price/prep/rating values |
-| `carts` | one active cart per user (unique constraint); version; restaurant consistency rule |
-| `cart_items` | FK to cart and dish; positive quantity; unique `(cart_id,dish_id)` |
-| `orders` | FK to user; lifecycle enum; frozen restaurant/address/totals/ETA snapshot; timestamps |
-| `order_items` | FK to order; dish/source snapshot, price, quantity |
-| `order_confirmations` | FK to user and cart/order as applicable; unique hash of secret, cart version/hash, total, expiry, consumed timestamp, high-value state |
+| `users` | internal UUID primary key; unique normalized email; Argon2 password hash; status and timestamps |
+| `user_profiles` | one-to-one FK to user; diet constrained to evaluator enum; default budget and city |
+| `user_allergens` | FK to profile/user; one normalized row per allergen, unique `(user_id, allergen)` |
+| `addresses` | FK to user; address text, city and nullable validated coordinates; partial unique index for one default address per user |
+| `restaurants` | stable source `R###` unique ID; structured fields including dataset price band; coordinates; open flag/hours |
+| `dishes` | stable source `D####` unique ID; FK to restaurant; typed diet/Jain/spice/price/prep/rating; unique `(dish_id, restaurant_id)` for composite cart FK |
+| `dish_allergens` | FK to dish; one normalized row per listed allergen, unique `(dish_id, allergen)`; empty source lists produce zero rows and are not described as certified allergen-free |
+| `carts` | one active cart per user (unique constraint); version; nullable restaurant while empty |
+| `cart_items` | FKs to cart and dish including restaurant ID to prevent mixed restaurants; positive quantity; unique `(cart_id,dish_id)` |
+| `orders` | FK to user; lifecycle including terminal `CANCELLED`; frozen restaurant/address/totals/ETA snapshot; timestamps |
+| `order_items` | FK to order; source dish ID plus immutable dish-name/price/quantity/line-total snapshots |
+| `order_confirmations` | FK to user/cart; unique hash of random secret; cart version/hash, total, expiry, consumed timestamp |
+| `high_value_confirmations` | FK to the exact preview confirmation and user; unique secret hash; expiry and consumed timestamp; only for totals above ₹2,000 |
 | `order_status_history` | FK to order; from/to state, timestamp, actor/source, idempotency data |
-| `auth_tokens` / OAuth records | token identifiers and hashed opaque values or issuer-managed subject mapping; never store raw bearer secrets |
+| `oauth_clients` / redirect rows | registered/public clients and exact redirect URIs, scopes and registration metadata; no client secrets for PKCE public clients |
+| `oauth_authorization_codes` | hash of one-time code, client/user, redirect URI, resource, PKCE challenge, scopes, expiry and consumed state |
+| `oauth_access_tokens` | hash of opaque bearer token, client/user, exact MCP resource audience, scopes, expiry and revocation; raw token returned only once |
+| `web_sessions` | hash of opaque HttpOnly session cookie, user, expiry and revocation; supports the first-party authorization interaction |
 
-Use foreign keys, unique/check constraints, indexes on owner and lookup fields, and transactions for cart edits and order placement. Cart totals are calculated from current canonical prices, not stored as trusted client values. Historical orders snapshot prices. Exact ORM and whether allergens are arrays or child rows are stack/schema decisions to resolve before implementation.
+Use foreign keys, unique/check constraints, partial unique indexes where noted, indexes on owner and lookup fields, and transactions for cart edits and order placement. Cart totals are calculated from current canonical prices, not stored as trusted client values. Historical orders snapshot prices. Allergen labels stay as text values validated against a controlled application vocabulary rather than a database enum, so a future dataset label can be handled through a documented migration.
+
+### Transaction boundaries
+
+1. **Cart mutation:** lock the authenticated user's cart row; validate current profile/restaurant/dish availability; apply the item change; increment cart version; invalidate its outstanding confirmations; commit once.
+2. **Preview:** lock/read the cart consistently; recalculate prices/ETA and all policies; create a cryptographically random 256-bit confirmation secret; store only its SHA-256 digest together with the exact cart hash/version and total; return the raw secret once. Owner-approved expiry: 10 minutes.
+3. **High-value confirmation:** after a separate authenticated user action, lock/revalidate the preview; issue a second random 256-bit token bound to the same preview/user/cart hash and total; store only its digest. Owner-approved expiry: 5 minutes.
+4. **Place order:** lock cart and both confirmation rows in a consistent order; revalidate owner, expiry, unused state, cart snapshot, total, availability and policy; write order and immutable item/address snapshots; consume tokens and clear/increment cart in the same transaction. A retry/replay must not create a second order.
+5. **Cancel/order status:** lock order, validate the transition and cancellation boundary, append status history and update current status atomically.
+
+### OAuth persistence
+
+Use opaque access tokens rather than self-contained JWTs so tokens can be revoked and user changes can take effect immediately. Store only token hashes. The MCP verifier checks resource/audience, expiry, revocation, and scopes from database state. Authorization codes are one-use and PKCE-bound; discovery and allowed redirect URI validation are required. Never trust a resource URL, user ID, or scope sent only in tool arguments.
 
 ## API and MCP contracts
 
@@ -105,4 +123,4 @@ Start with container-portable services: one application container, one frontend 
 
 ## Known open design questions
 
-See `DECISIONS.md` for owner decisions. ETA, availability/timezone, diet semantics, high-value confirmation evidence, MCP OAuth/test-token compatibility, and model/provider choice need resolution before implementation.
+See `DECISIONS.md` for owner decisions. Provider and deployment remain open. MCP OAuth interoperability must be verified before it is claimed.

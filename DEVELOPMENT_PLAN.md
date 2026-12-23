@@ -13,15 +13,12 @@ Requirement extraction, ZIP schema and integrity checks, injection discovery, ev
 - `DECISIONS.md`: stack/architecture options and owner decision list.
 - `DEVELOPMENT_PLAN.md`: this milestone sequence and acceptance criteria.
 
-### Owner decisions still needed
+### Remaining deferred choices
 
-1. Select MCP authorization approach that supports current OAuth discovery guidance while preserving `/api/eval/token`.
-2. Select agent/provider direction after stating account, cost, data privacy, or model preferences.
-3. Approve high-value order confirmation protocol and ETA/address assumptions.
-4. Approve availability, egg/Jain/allergen, and spice-zero policy interpretations.
-5. Select deployment after current platform verification against budget and streaming/database requirements.
+1. Select the first model/provider at the agent milestone after checking account access, cost, and data privacy.
+2. Select deployment after checking current platform capabilities and owner budget/account constraints.
 
-Approved on 2026-12-23: Python 3.11+ + FastAPI/ASGI + official MCP Python SDK v2 + PostgreSQL + Next.js/TypeScript, with one modular backend and one shared commerce policy/service layer. This records an architectural choice, not installed package versions or verified runtime compatibility.
+Approved on 2026-12-23: Python 3.11+ + FastAPI/ASGI + official MCP Python SDK v2 + PostgreSQL + Next.js/TypeScript; one modular backend and one shared commerce policy/service layer; first-party OAuth with PKCE plus the evaluator bootstrap token; two-step high-value confirmation; ETA, availability, diet/allergen/spice, and cancellation defaults described in `DECISIONS.md`. This records design choices, not installed package versions or verified runtime compatibility.
 
 ### Acceptance criteria
 
@@ -29,9 +26,11 @@ Approved on 2026-12-23: Python 3.11+ + FastAPI/ASGI + official MCP Python SDK v2
 - API/MCP contracts, schema, transaction boundaries, auth flow, policy matrix, ETA, availability and lifecycle are unambiguous enough to implement and test.
 - Deployment topology is plausible within verified account and cost constraints; unresolved decisions are explicit.
 
-## Milestone 2 — Project foundation and data ingestion
+## Milestone 2 — Project foundation and data ingestion (complete)
 
-Only after Milestone 1 approval: create repository layout, environment/dependency lock, configuration, migrations/database connection, safe reproducible ingestion and schema validation; preserve source ZIP and stable IDs; test relational integrity and seeded counts. Do not add the app features all at once.
+Installed the approved backend runtime packages in `.venv`; direct ranges and resolved versions are recorded. Added a minimal FastAPI liveness route, dataset inspection/safe extraction script, SQLAlchemy metadata, two Alembic migrations, local PostgreSQL Compose configuration, and repeatable seed ingestion. Dataset validation passed; the six archive members remain under ignored `data/local/dataset`. The PostgreSQL database contains 120 restaurants, 3,000 dishes, and 3,133 dish-allergen rows. No feature test suite has been installed or run. Frontend packages, MCP Inspector, and test tooling remain separate approvals. Do not add app features all at once.
+
+The concrete table, constraint, transaction, OAuth-token, and confirmation proposal is in `ARCHITECTURE.md` and `DECISIONS.md` and has owner approval. Local PostgreSQL uses the official `postgres:18.7-bookworm` image, a named persistent volume, and loopback-only host port 5433 because port 5432 was occupied.
 
 ## Milestone 3 — Authentication and profiles
 
@@ -75,4 +74,4 @@ Prepare the owner to explain architecture, protocol, confirmation invariants, po
 
 ## Change control
 
-No Git initialization, install, deployment, or source-code implementation is included in this milestone. The owner controls Git staging/commit/push. Do not claim work beyond documented and verified evidence.
+The owner controls Git staging, commits, and pushes; no commit or push is made without explicit instruction. Do not claim work beyond documented and verified evidence.

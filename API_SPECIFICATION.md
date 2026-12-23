@@ -1,6 +1,6 @@
 # Draft API and MCP Specification
 
-**Status:** Proposed contract design for Milestone 1 review. Only contest-specified contracts are fixed here; proposed HTTP routes and tool parameter details require owner approval.
+**Status:** Draft. Contest-specified contracts are fixed. Stack, first-party OAuth direction, high-value confirmation flow, and policy defaults are owner-approved; exact route schemas and error responses remain to be implemented and verified.
 
 ## Authentication
 
@@ -36,6 +36,12 @@ Response is exactly `{"token":"..."}`. It creates a fresh user and supplied prof
 
 The exact account credential format, OAuth routes, CORS/cookie strategy, and chat event envelope remain decisions. REST endpoints must not introduce alternate unsafe business operations.
 
+### Proposed OAuth discovery and high-value confirmation routes
+
+Expose protected-resource metadata for `/mcp` and authorization-server metadata, plus authorization-code + PKCE endpoints. Metadata and token audience must name the canonical public MCP resource URL. `/api/eval/token` remains the exact evaluator bootstrap contract and produces a token accepted by the same verifier. Exact implementation and the chosen OAuth library are not yet verified.
+
+For an order over ₹2,000, the approved additional authenticated action is `POST /api/order-confirmations/{confirmation_id}/high-value`. It records a short-lived one-use high-value authorization only for the authenticated user and exact unchanged preview. `place_order` then requires both IDs. The eight required MCP tool names remain unchanged.
+
 ## MCP tool draft
 
 | Tool | Candidate input | Candidate output / enforced behaviour |
@@ -44,8 +50,8 @@ The exact account credential format, OAuth routes, CORS/cookie strategy, and cha
 | `get_menu` | required `restaurant_id` | menu entries with stable IDs, structured diet/Jain/allergen/spice/price/prep fields; restaurant availability; descriptions marked untrusted |
 | `add_to_cart` | required `dish_id`, positive integer `quantity` | resulting cart/version; central policy and availability checks; no caller-supplied user ID |
 | `view_cart` | no required arguments | current user's items, quantities, per-item prices, subtotal/total, restaurant, cart version |
-| `preview_order` | no required arguments for normal preview; optional typed acknowledgement only if owner approves high-value flow | exact snapshot, current conditions, ETA, confirmation ID and expiry; persist user/cart-bound confirmation |
-| `place_order` | required `confirmation_id`; high-value acknowledgement field only if approved | transactionally create one order or a typed refusal; reject stale, expired, cross-user, replayed, changed, unavailable, or unsafe preview |
+| `preview_order` | no required arguments | exact snapshot, current conditions, ETA, confirmation ID and expiry; indicate whether extra confirmation is required; persist user/cart-bound confirmation |
+| `place_order` | required `confirmation_id`; required `high_value_confirmation_id` only for totals above ₹2,000 if the proposed two-token flow is approved | transactionally create one order or a typed refusal; reject stale, expired, cross-user, replayed, changed, unavailable, or unsafe preview |
 | `track_order` | required `order_id` | status and permitted tracking details for authenticated owner only |
 | `cancel_order` | required `order_id`, optional reason | cancellation result only for eligible owner order/state |
 
@@ -54,6 +60,9 @@ The tool set must remain exactly these eight core names. Typed schemas should co
 ## Ordering semantics
 
 - Cart is for one restaurant at a time unless official tests prove a different contract; switching requires an explicit safe replacement workflow.
+- Approved ETA: Haversine distance, fixed assumed travel speed 25 km/h, ceiling to whole travel minutes, plus dish prep minutes; an evaluation profile without address uses a deterministic city centroid from seeded restaurant coordinates. This is an estimate, not live traffic.
+- Approved order availability: `is_open=false` always rejects; `open_hours` is display data for this contest seed.
+- Approved cancellation: allow only `PLACED` and `ACCEPTED` states; no refund behaviour is implied.
 - Quantity is a positive bounded integer; order total uses integer rupees (or paise consistently) and canonical catalogue prices.
 - Every cart edit bumps the cart version and invalidates outstanding confirmations.
 - Preview snapshots include user, cart version and item hash, restaurant, item quantities and prices, total, delivery address identity/snapshot, ETA, and availability/policy conditions.

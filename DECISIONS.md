@@ -21,7 +21,7 @@ Decisions marked **Proposed** are recommendations for owner review, not authoriz
 
 | Choice | Strengths for this project | Costs / risks | Recommendation |
 |---|---|---|---|
-| Python + FastAPI + MCP Python SDK | Existing owner preference; one language for API, policy, ingestion, and MCP; SDK provides typed tool schemas, HTTP server/client, and FastAPI/Starlette integration. | Python/Node ecosystem split with Next.js; provider tool-call APIs differ; async correctness requires discipline. | Preferred pending owner approval. |
+| Python + FastAPI + MCP Python SDK | Existing owner preference; one language for API, policy, ingestion, and MCP; SDK provides typed tool schemas, HTTP server/client, and FastAPI/Starlette integration. | Python/Node ecosystem split with Next.js; provider tool-call APIs differ; async correctness requires discipline. | Approved. |
 | TypeScript + Fastify/Express/Nest + MCP TypeScript SDK | Single language across Next and backend; current official SDK offers HTTP MCP and middleware/runtime adapters; Vercel AI SDK offers provider abstraction, tool calls, and streaming. | TS server/runtime adds framework choices; current AI SDK major requires Node 22+ and ESM; agent and commerce would be tightly aligned to TS ecosystem. | Strong alternative if owner prefers end-to-end TS. |
 | Separate Python API plus TypeScript agent/backend | Lets AI SDK directly host streaming chat while Python owns commerce. | Two backend runtimes and duplicated auth/validation seams; can make Genie tool reuse harder. | Not recommended initially. |
 | PostgreSQL | Relational joins, foreign keys, unique constraints, and transaction semantics fit user isolation, carts, order snapshots, and one-use confirmation. | Schema/migrations need care; hosting must support durable DB and acceptable connections. | Preferred. |
@@ -39,19 +39,21 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D4 — MCP HTTP authorization
 
-- **Status:** Open; owner decision required.
-- **Context:** Contest mandates per-user Bearer token and fixed `/api/eval/token` contract. Current MCP HTTP authorization guidance describes OAuth 2.1 access tokens and requires protected-resource metadata for servers supporting authorization. The Python SDK describes the MCP server as OAuth resource server and expects a trusted issuer.
-- **Recommendation:** Implement standards-based resource-server validation and discovery for public external clients, while ensuring the exact evaluator bootstrap endpoint issues a token accepted by the same verifier and bound to the MCP audience. Decide whether to build a small OAuth authorization server or use an existing provider. Avoid a second weaker auth path at `/mcp`.
-- **Trade-off:** More work and setup than a custom shared-secret/JWT-only demo. The evaluator's fixed bootstrap route must coexist with compliant public-client discovery.
-- **Approval needed:** Choose build/host OAuth authorization versus a documented evaluator Bearer compatibility mode, if technically accepted by the contest.
+- **Status:** Approved by owner on 2026-12-23.
+- **Context:** The contest mandates per-user Bearer tokens and the fixed `/api/eval/token` contract. Current MCP HTTP guidance says protected servers should conform to OAuth 2.1 and requires protected-resource metadata. The SDK is the resource server/verifier; it does not implement the authorization server.
+- **Recommendation:** Use a first-party authorization server in the same application with authorization-code + PKCE for public MCP clients, protected-resource and authorization-server discovery, and audience-bound short-lived access tokens. `/api/eval/token` creates the required fresh user and mints the same access-token format accepted by the MCP resource server. Keep the evaluator route as a contest bootstrap that cannot choose arbitrary users or scopes. Genie uses an internal authenticated client and does not expose secrets to the browser.
+- **Trade-off:** More implementation and security review than a simple password-login JWT endpoint. It offers a clearer route to real MCP client interoperability and avoids a separate weak auth path. Do not claim OAuth compatibility until discovery and authorization-code flow are verified in a real client.
+- **Owner approval:** First-party OAuth design with PKCE and evaluator bootstrap token approved. Exact library and OAuth route implementation must be reviewed before dependencies are installed.
+- **Client-registration proposal:** support Dynamic Client Registration for public MCP clients, allowing only authorization-code clients that use PKCE; reject wildcards, validate exact redirect URIs (HTTPS or loopback only), disable implicit/password/client-credentials grants, and rate-limit registrations. DCR is retained for compatibility in the current MCP guidance but is deprecated in favour of Client ID Metadata Documents; this trade-off needs review before the authorization server is implemented.
 - **Sources:** [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization); [Python SDK authorization overview](https://py.sdk.modelcontextprotocol.io/run/authorization/); [MCP security best practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices).
 
 ## D5 — Model provider and agent runtime
 
-- **Status:** Open; owner decision required.
+- **Status:** Provider-neutral design approved; concrete provider deferred until agent milestone.
 - **Recommendation:** Keep provider/model selection explicit in configuration; define a small provider adapter and bounded orchestration. Use a conventional tool-calling API/SDK, stream user-visible output, cap tool steps, and keep confirmation state in backend/UI code. No silent provider fallback.
 - **Trade-off:** An abstraction costs maintenance and can hide provider-specific features; a single provider is simpler but adds lock-in and cost/availability risk. Compare candidate providers using actual budget, tool-calling, streaming, data-retention, geographic, and free-credit constraints before selecting.
 - **Evidence:** [Vercel AI SDK](https://vercel.com/docs/ai-sdk) documents provider abstraction, tool calling and streaming as one TS option, but it does not settle the Python-provider choice. No model benchmark was performed and no provider has been selected.
+- **Proposed interim design:** Implement provider-neutral conversation/tool orchestration interfaces and a bounded tool loop. Select one provider for the first working integration only after checking owner account availability, API-key access, cost ceiling, data handling, tool calling, and streaming. Do not install multiple provider SDKs “just in case.”
 
 ## D6 — Frontend choice
 
@@ -61,18 +63,24 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D7 — ETA, availability, and policy semantics
 
-- **Status:** Open; owner decisions required.
-- **ETA:** Haversine distance from restaurant coordinates to saved user coordinates, with a deterministic documented conversion to minutes plus dataset `prep_minutes`; no real-world accuracy claim. Need decide address coordinate source and speed/rounding.
-- **Availability:** Treat `is_open=false` as unavailable. Need decide whether `open_hours` should be evaluated in India local time as well, and how to reconcile static flag.
-- **Diet:** Enforce `veg_type` as structured data; treat egg as not vegetarian and eligible for eggetarian. Enforce Jain only when `jain_friendly=true`. Confirm this interpretation.
-- **Allergens:** Block listed allergen matches. Empty list means no allergen listed in source, not proven absence; decide whether that suffices for evaluator ordering or should block when user has any allergen (conservative but may reject most choices).
-- **Spice:** Preserve 0–5 values; assume 0 means zero/mild only if confirmed by owner or contest author.
+- **Status:** Approved by owner on 2026-12-23.
+- **ETA proposal:** Use Haversine distance between restaurant and saved address coordinates. Convert distance using a documented fixed assumption of 25 km/h, round travel minutes up, then add dish preparation minutes. For evaluation profiles with no address, derive a deterministic default point from that city's restaurant-coordinate centroid. This is an estimate, not live traffic. Store address coordinates for normal accounts; no geocoding provider/dependency initially.
+- **Availability proposal:** `is_open=false` always blocks orders. Treat the dataset `is_open` flag as authoritative for this contest seed and show `open_hours` as catalogue information; there is no dataset timestamp to establish whether the flag is a clock-aware snapshot.
+- **Diet proposal:** `veg` allows only `veg`; `eggetarian` allows `veg` and `egg`; `nonveg` permits all dataset classes; `jain` requires `jain_friendly=true`. Dataset cross-tab confirms every Jain-friendly record is `veg` (768), with no egg/nonveg overlap.
+- **Allergen proposal:** Block a dish whenever its structured allergen list overlaps the user's profile. An empty list means “no allergen listed by this dataset”, not certified allergen-free; do not make that claim. If the source field is missing, malformed, or unparseable during ingestion, reject the dish for users with allergen restrictions.
+- **Spice proposal:** Preserve source integers 0–5 and use them as given; do not shift the scale. Treat 0 as the lowest recorded level, not proof of no spicy ingredients.
+- **Owner approval:** The ETA, availability, diet, allergen, and spice proposals above are approved for implementation.
 
 ## D8 — Data model and confirmation
 
-- **Status:** Proposed; details subject to schema review.
+- **Status:** Approved by owner; SQLAlchemy model metadata and Alembic scaffolding implemented.
 - **Recommendation:** Normalized PostgreSQL tables for users/profile/address, restaurant/dish, cart/cart item, order/order item, confirmation, and status history. Confirmation secret stored hashed; user/cart-bound; expiry; single-use; conditional atomic consumption and order creation.
 - **Trade-off:** More tables than a document store, but constraints and auditability match the critical invariants.
+- **Proposed cancellation rule:** Allow cancellation in `PLACED` and `ACCEPTED`; reject starting with `PREPARING`. Keep cancellation as a terminal status recorded in history; no refund behaviour is implied.
+- **Proposed high-value rule:** Preview creates a normal confirmation bound to exact cart. If total exceeds ₹2,000, mark `additional_confirmation_required`; a second authenticated confirmation action creates a separate short-lived, one-use high-value authorization. `place_order` requires both IDs and atomically consumes them. For Genie, the second action follows an explicit UI confirmation; for external clients, document the second authenticated step. A model-supplied boolean does not satisfy the requirement.
+- **Owner approval:** Cancel only while `PLACED` or `ACCEPTED`; use separate high-value confirmation bound to the unchanged preview; the extra authenticated REST route is approved. Database constraints and transaction details still require implementation review.
+- **Schema proposal:** normalized profile/user allergens and dish allergens; source IDs retained as unique keys; one active cart per user; same-restaurant cart items protected by composite constraints; immutable order snapshots; opaque OAuth access-token hashes, one-use PKCE authorization codes, and revocable sessions.
+- **TTL:** normal preview confirmation 10 minutes; high-value confirmation 5 minutes. These application policy defaults are not externally mandated durations.
 
 ## D9 — Deployment
 
