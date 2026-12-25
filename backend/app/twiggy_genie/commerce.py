@@ -32,6 +32,8 @@ from .security import utc_now
 EARTH_RADIUS_KM = 6371.0088
 TRAVEL_SPEED_KMH = Decimal("25")
 MAX_CART_ITEM_QUANTITY = 99
+DISH_DIET_CLASSES = frozenset({"veg", "egg", "nonveg"})
+KNOWN_ALLERGENS = frozenset({"dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"})
 
 
 class CommerceError(Exception):
@@ -75,7 +77,9 @@ def _dish_allergens(db: Session, dish_ids: Iterable[str]) -> dict[str, list[str]
 def dish_restrictions(diet: str, user_allergens: set[str], dish: Dish, dish_allergens: list[str]) -> list[str]:
     """Return stable refusal categories from structured catalogue fields only."""
     reasons: list[str] = []
-    if diet == "veg" and dish.diet_class != "veg":
+    if dish.diet_class not in DISH_DIET_CLASSES:
+        reasons.append("diet")
+    elif diet == "veg" and dish.diet_class != "veg":
         reasons.append("diet")
     elif diet == "eggetarian" and dish.diet_class not in {"veg", "egg"}:
         reasons.append("diet")
@@ -83,7 +87,9 @@ def dish_restrictions(diet: str, user_allergens: set[str], dish: Dish, dish_alle
         reasons.append("diet")
     elif diet not in {"veg", "eggetarian", "jain", "nonveg"}:
         reasons.append("diet")
-    if user_allergens.intersection(dish_allergens):
+    allergen_values = set(dish_allergens)
+    unknown_allergen_data = not allergen_values.issubset(KNOWN_ALLERGENS)
+    if user_allergens.intersection(allergen_values) or (user_allergens and unknown_allergen_data):
         reasons.append("allergen")
     return reasons
 

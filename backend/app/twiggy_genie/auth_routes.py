@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .commerce import KNOWN_ALLERGENS
 from .db import get_db_session
 from .models import Address, OAuthAccessToken, OAuthClient, Restaurant, User, UserAllergen, UserProfile, WebSession
 from .rate_limit import allow_attempt
@@ -33,7 +34,6 @@ from .security import (
 from .settings import mcp_resource_url
 
 router = APIRouter(prefix="/api", tags=["authentication and profiles"])
-KNOWN_ALLERGENS = {"dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"}
 EVALUATOR_CLIENT_ID = "twiggy-evaluator"
 
 

@@ -4,7 +4,7 @@ Twiggy Genie is a food-ordering project for the Accio Jobs / India AI Open chall
 
 ## Project status
 
-Milestones 0-4 are implemented. The authenticated Streamable HTTP `/mcp` endpoint exposes the eight required tools and passed initialization, discovery, structured-output, authenticated invocation, and refusal checks with the installed official Python MCP SDK client. Genie and its frontend are not implemented yet. MCP Inspector and a separate desktop client have not been run, and evaluation results are not available.
+The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. The official Python MCP SDK client passed initialization, discovery, structured-output, authenticated invocation, and adversarial refusal checks. Backend safety checks also covered dietary/allergen rules and order confirmations. Genie and its frontend are not implemented, so model-level injection and multi-turn behaviour remain unverified. MCP Inspector and a separate desktop client have not been run, and evaluation results are not available.
 
 ## Planned architecture
 

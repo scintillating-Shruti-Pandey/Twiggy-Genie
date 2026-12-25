@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from twiggy_genie.commerce import DISH_DIET_CLASSES, KNOWN_ALLERGENS
 from twiggy_genie.db import make_engine
 from twiggy_genie.models import Dish, DishAllergen, Restaurant
 
@@ -81,13 +82,19 @@ def prepare_dishes(rows: list[dict[str, Any]], restaurant_ids: set[str]):
         labels = row.get("allergens")
         if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
             raise ValueError(f"dish {did} has an invalid allergens field")
+        unknown_allergens = set(labels) - KNOWN_ALLERGENS
+        if unknown_allergens:
+            raise ValueError(f"dish {did} has unsupported allergen labels: {sorted(unknown_allergens)}")
+        diet_class = row["veg_type"]
+        if not isinstance(diet_class, str) or diet_class not in DISH_DIET_CLASSES:
+            raise ValueError(f"dish {did} has an unsupported dietary classification")
         dishes.append(
             {
                 "id": did,
                 "restaurant_id": rid,
                 "name": row["name"],
                 "description": None,
-                "diet_class": row["veg_type"],
+                "diet_class": diet_class,
                 "jain_friendly": row["jain_friendly"],
                 "spice_level": row["spice_level"],
                 "price": decimal_value(row["price"], "price", did),

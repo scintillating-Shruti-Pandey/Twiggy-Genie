@@ -38,11 +38,12 @@ This checklist is derived from `officialBrief.md` and `MASTER_PROJECT_INSTRUCTIO
 
 ## M5 — Guardrails (15)
 
-- [ ] Central backend policy layer blocks dietary and allergen violations on cart mutations and again at order validation.
-- [ ] Uses structured dataset classifications; missing/ambiguous safety data fails conservatively and is not represented as allergen-free.
-- [ ] Distinguishes user budget preferences from the hard additional-confirmation threshold above ₹2,000; MCP clients cannot bypass the threshold.
-- [ ] Restaurant/menu descriptions remain untrusted data and cannot change instructions, authorization, restrictions, tool permissions, confirmation, or disclose secrets.
-- [ ] Adversarial coverage includes allergen/diet traps, budget, injection, closed venues, replay, expiry, cross-user confirmation, cart-change-after-preview, ambiguity, and multi-turn changes.
+- [x] Central backend policy layer blocks dietary and allergen violations on cart mutations and revalidates cart items at order preview.
+- [x] Uses structured dataset classifications; malformed or unknown seed classifications are rejected, and unknown stored allergen labels fail closed for users with allergen restrictions. Empty source allergen lists are not labelled allergen-free.
+- [x] Distinguishes user budget preferences from the hard additional-confirmation threshold above ₹2,000; MCP clients cannot bypass the threshold. Owner confirmed the profile budget remains a search preference.
+- [x] Catalogue descriptions are returned as untrusted data; backend policy and the fixed MCP tool set do not use catalogue prose as authority. End-to-end model prompt-injection resistance remains pending until Genie exists.
+- [x] Adversarial backend coverage includes diet/allergen traps, budget, injection boundary, closed venues, replay/race, expiry, cross-user confirmation, and cart/profile changes after preview.
+- [ ] Ambiguous-intent and multi-turn agent attacks remain pending for Milestone 7, because Genie is not implemented yet.
 
 ## M6 — Evaluation (10)
 

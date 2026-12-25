@@ -53,6 +53,8 @@ The Agent → MCP → App loop is intentionally protocol-level: Genie uses a rea
 2. `get_menu` returns structured data and labels catalogue prose as untrusted content.
 3. `add_to_cart` takes dish ID and quantity. In one backend operation it resolves dish/restaurant, checks availability and profile/allergen/diet policy, and creates or updates the user's cart. Cross-restaurant policy is enforced consistently.
 
+Diet and allergen eligibility comes from structured catalogue fields only. Seed ingestion rejects missing or unsupported classifications/labels. If an unsupported allergen label is present in storage, users with any allergen restriction see the dish as ineligible and cannot add it. An empty source list means no allergens are listed; it is not described as certified allergen-free. The profile budget filters candidate dish unit prices in search; it is not a hard cart-total cap. The separate additional-confirmation threshold uses actual order total.
+
 ### Preview, confirmation, and place order
 
 1. `preview_order` loads the current user's exact cart, recalculates item prices/total/ETA and safety/availability, then persists a high-entropy, expiring confirmation bound to user, cart version/content hash, total, and relevant terms.
@@ -60,7 +62,7 @@ The Agent → MCP → App loop is intentionally protocol-level: Genie uses a rea
 3. `place_order` locks/rechecks the user's cart and confirmation in one database transaction, verifies ownership, expiry, unused state, unchanged cart/total/conditions, availability, and policy, then consumes the confirmation and creates the order atomically. Concurrent replay has one winner; all others fail.
 4. Orders store an immutable item/price/address/ETA snapshot and status history. Simulator transitions follow the lifecycle and only documented cancellation states can cancel.
 
-For totals above ₹2,000, the backend confirmation state must require an additional affirmative step before consuming the order authorization. The UI can enforce this with a separate explicit control; an MCP tool parameter alone cannot prove that a human said yes. The exact protocol is an owner decision (O4) and must be adversarially tested.
+For totals above ₹2,000, the backend requires an additional authenticated, short-lived confirmation bound to the same preview. The owner-approved action is `POST /api/order-confirmations/{confirmation_id}/high-value`; `place_order` requires the returned ID as well as the preview ID. The high-value path was adversarially checked, including refusal without the second ID and replay rejection.
 
 ## Proposed data model
 

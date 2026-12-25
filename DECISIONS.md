@@ -76,7 +76,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D8 — Data model and confirmation
 
-- **Status:** Approved by owner; schema, order confirmation, placement, tracking/cancellation, and status progression are implemented and manually route-checked. Concurrency stress testing remains outstanding.
+- **Status:** Approved by owner; schema, order confirmation, placement, tracking/cancellation, and status progression are implemented and manually route-checked. One concurrent replay check passed; broader stress testing remains outstanding.
 - **Recommendation:** Normalized PostgreSQL tables for users/profile/address, restaurant/dish, cart/cart item, order/order item, confirmation, and status history. Confirmation secret stored hashed; user/cart-bound; expiry; single-use; conditional atomic consumption and order creation.
 - **Trade-off:** More tables than a document store, but constraints and auditability match the critical invariants.
 - **Proposed cancellation rule:** Allow cancellation in `PLACED` and `ACCEPTED`; reject starting with `PREPARING`. Keep cancellation as a terminal status recorded in history; no refund behaviour is implied.
@@ -84,10 +84,16 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 - **Owner approval:** Cancel only while `PLACED` or `ACCEPTED`; use separate high-value confirmation bound to the unchanged preview; the extra authenticated REST route is approved. Database constraints and transaction details still require implementation review.
 - **Schema proposal:** normalized profile/user allergens and dish allergens; source IDs retained as unique keys; one active cart per user; same-restaurant cart items protected by composite constraints; immutable order snapshots; opaque OAuth access-token hashes, one-use PKCE authorization codes, and revocable sessions.
 - **TTL:** normal preview confirmation 10 minutes; high-value confirmation 5 minutes. These application policy defaults are not externally mandated durations.
-- **Implementation detail:** cart edits, high-value confirmation, and placement lock the cart before confirmation rows. Placement rechecks profile, address, catalogue prices, dietary/allergen fields, availability, and cart version inside the transaction. Manual stale-preview and replay checks passed; concurrent race stress tests remain outstanding.
+- **Implementation detail:** cart edits, high-value confirmation, and placement lock the cart before confirmation rows. Placement rechecks profile, address, catalogue prices, dietary/allergen fields, availability, and cart version inside the transaction. Manual stale/expired/cross-user checks and one simultaneous replay test passed; broader race stress testing remains outstanding.
 
 ## D9 — Deployment
 
 - **Status:** Open; owner decision required after provider research.
 - **Recommendation:** Container-portable frontend and backend plus managed PostgreSQL; keep app services independently deployable if hosting requires it. Verify public HTTPS MCP, streaming without response buffering, persistent database, background simulator reliability, free-tier quotas, cold starts, and secrets before selecting.
 - **No provider selected:** Current platform pricing/limits change and should be compared only after owner chooses budget/account constraints.
+
+## D10 — Ordinary profile budget semantics
+
+- **Status:** Confirmed by owner on 2026-12-25.
+- **Decision:** The profile budget remains a search preference that caps candidate dish unit prices. It is not a hard cap on cart or order total. The separate hard additional-confirmation threshold remains strictly above INR 2,000 and is evaluated against the actual cart total.
+- **Reason:** Keep a normal discovery preference distinct from the required high-value safety confirmation. The backend still revalidates the high-value step during placement.

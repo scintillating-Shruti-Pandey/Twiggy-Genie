@@ -34,14 +34,14 @@ The concrete table, constraint, transaction, OAuth-token, and confirmation propo
 
 ## Milestone 3 - Authentication and profiles (implementation complete; live route checks passed)
 
-Implemented registration/login/logout, server-side sessions, profile/address ownership, exact evaluator token shape, audience-bound opaque tokens, DCR, authorization-code + PKCE S256, and OAuth discovery metadata. Live loopback HTTP checks passed for account/profile/session behaviour, address ownership, evaluator token, DCR, OAuth consent, PKCE verifier handling, code replay, and expiry rejection. Python compilation, OpenAPI generation, and `git diff --check` passed. No test package or MCP Inspector was installed. Real MCP-client interoperability is unverified, and `/mcp` is not implemented. See `TESTING.md` for actual checks and limitations.
+Implemented registration/login/logout, server-side sessions, profile/address ownership, exact evaluator token shape, audience-bound opaque tokens, DCR, authorization-code + PKCE S256, and OAuth discovery metadata. Live loopback HTTP checks passed for account/profile/session behaviour, address ownership, evaluator token, DCR, OAuth consent, PKCE verifier handling, code replay, and expiry rejection. Python compilation, OpenAPI generation, and `git diff --check` passed. The MCP endpoint and SDK-client verification were completed in Milestone 6. See `TESTING.md` for actual checks and limitations.
 ## Milestone 4 - Commerce API (implementation complete; live route checks passed)
 
-Implemented authenticated restaurant search and menu retrieval, structured dietary/allergen eligibility, deterministic ETA, per-user single-restaurant cart operations, canonical totals, order previews, one-use and high-value confirmation, atomic order placement with snapshots, tracking/cancellation, and a controlled order status simulator. Live route checks are recorded in `TESTING.md`. The `/mcp` transport and eight required MCP tools remain Milestone 6 work; the REST routes and shared service functions are the commerce foundation those adapters will call.
+Implemented authenticated restaurant search and menu retrieval, structured dietary/allergen eligibility, deterministic ETA, per-user single-restaurant cart operations, canonical totals, order previews, one-use and high-value confirmation, atomic order placement with snapshots, tracking/cancellation, and a controlled order status simulator. Live route checks are recorded in `TESTING.md`. The REST routes and shared service functions are the commerce foundation used by the Milestone 6 MCP adapters.
 
-## Milestone 5 — Business rules and security
+## Milestone 5 — Business rules and security (backend implementation and adversarial checks complete)
 
-Implement centralized diet/allergen/budget/availability checks, confirmation persistence and transactional replay/race protection, audit-safe errors and adversarial cases.
+Shared services enforce dietary/allergen eligibility at cart mutation and order preview. Dataset ingestion rejects malformed or unsupported safety labels; unknown stored allergen labels fail closed for restricted users. The owner confirmed ordinary profile budget is a search preference and orders above INR 2,000 require a separate authenticated confirmation. Live MCP adversarial checks passed for those rules, closed venues, cross-user/stale/expired confirmations, replay races, and prompt-injection data at the backend boundary. Ambiguous-intent and multi-turn model tests remain for Milestone 7 when Genie exists. See `TESTING.md` and `REQUIREMENTS.md`.
 
 ## Milestone 6 — MCP server (implementation complete; SDK client checks passed)
 

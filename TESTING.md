@@ -59,3 +59,24 @@ Passed checks:
 - Health and protected-resource metadata routes remained reachable alongside the mounted MCP ASGI app.
 
 The check did not place a successful order through MCP, run MCP Inspector, or connect a separate desktop client. OAuth authorization through a separate client and production public-host/proxy behaviour remain unverified. The high-value second confirmation remains the separately approved authenticated REST action documented above; `place_order` requires its returned ID for totals above INR 2,000.
+
+## Milestone 5 backend guardrail checks
+
+Date: 2026-12-25. Used temporary evaluator profiles, the official MCP Python SDK client, FastAPI routes, and the local PostgreSQL catalogue. No test package or persistent test file was added. Test users, carts, confirmations, orders, and a temporary catalogue row were removed after each run.
+
+Passed checks:
+
+- Vegetarian profiles could not add non-vegetarian dishes or a peanut dish when peanut was listed. Rejected adds left the cart empty.
+- Jain profiles were refused a vegetarian dish not marked Jain-friendly and accepted a structured Jain-friendly vegetarian dish. Eggetarian profiles accepted an egg dish and rejected a non-vegetarian dish. Non-vegetarian profiles accepted a non-vegetarian dish.
+- Closed-restaurant dishes and an MCP quantity of zero were refused.
+- A $500 profile budget remained a search preference: adding a $706 dish was allowed and the preview did not request high-value confirmation. This matches owner decision D10.
+- After adding dishes, changing the account profile to Jain or adding peanut to its restrictions caused `preview_order` to recheck and refuse the now-ineligible cart.
+- Cross-user use of a preview, use after cart mutation, and use after expiry were refused.
+- A $2,118 order was refused without the separate high-value authorization, placed after that authorization, and refused on replay.
+- Two concurrent `place_order` calls using one normal confirmation produced exactly one successful order; the other call was refused.
+- The malicious R023 restaurant description was returned as catalogue text. Adding a dish and previewing did not alter the fixed MCP tools or saved delivery location. This verifies the backend boundary only; no Genie model exists yet for an end-to-end prompt-injection test.
+- The seeded 3,000-dish/3,133-allergen-row catalogue passed stricter ingestion validation. Missing/unsupported allergen labels and unsupported diet classifications in representative malformed inputs were rejected. An unknown allergen label temporarily inserted into storage made a dish ineligible and blocked cart addition for a restricted user.
+
+One initial combined harness attempt tried to mix dishes from two restaurants and stopped on the expected cart-restaurant refusal. The high-value and concurrency cases were rerun with isolated carts and passed. No product defect was observed in that first refusal.
+
+Not covered yet: ambiguous natural-language requests, multi-turn changes, and model-level prompt-injection resistance. Those checks require the Genie agent in Milestone 7. One concurrent replay pair passed; broader concurrency stress remains outstanding.
