@@ -32,10 +32,9 @@ Installed the approved backend runtime packages in `.venv`; direct ranges and re
 
 The concrete table, constraint, transaction, OAuth-token, and confirmation proposal is in `ARCHITECTURE.md` and `DECISIONS.md` and has owner approval. Local PostgreSQL uses the official `postgres:18.7-bookworm` image, a named persistent volume, and loopback-only host port 5433 because port 5432 was occupied.
 
-## Milestone 3 — Authentication and profiles (in progress)
+## Milestone 3 - Authentication and profiles (implementation complete; live route checks passed)
 
-Implemented registration/login, server-side sessions, profile/address ownership, exact evaluator token shape, audience-bound opaque tokens, DCR, authorization-code + PKCE S256, and OAuth discovery metadata. Static compilation and OpenAPI generation succeeded. Protocol and adversarial verification, cross-user denial checks, failed-login/expiry/replay checks, and production rate-limiting/cookie review remain. OAuth or MCP client compatibility is not claimed until verified with a real MCP client.
-
+Implemented registration/login/logout, server-side sessions, profile/address ownership, exact evaluator token shape, audience-bound opaque tokens, DCR, authorization-code + PKCE S256, and OAuth discovery metadata. Live loopback HTTP checks passed for account/profile/session behaviour, address ownership, evaluator token, DCR, OAuth consent, PKCE verifier handling, code replay, and expiry rejection. Python compilation, OpenAPI generation, and `git diff --check` passed. No test package or MCP Inspector was installed. Real MCP-client interoperability is unverified, and `/mcp` is not implemented. See `TESTING.md` for actual checks and limitations.
 ## Milestone 4 — Commerce API
 
 Implement restaurant/menu search, ETA, carts, totals, availability, order snapshots and lifecycle.

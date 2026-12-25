@@ -1,6 +1,6 @@
 # Draft API and MCP Specification
 
-**Status:** Draft. The Milestone 3 account/session and initial OAuth/DCR contract is implemented but not yet protocol-tested. Contest-specified evaluator route fields and response remain fixed. Error responses are being standardized.
+**Status:** Draft. Milestone 3 account/session and OAuth/DCR routes have passed manual loopback HTTP flow checks. The MCP resource endpoint is not implemented, and real MCP-client interoperability remains unverified. Contest-specified evaluator route fields and response remain fixed.
 
 ## Authentication
 

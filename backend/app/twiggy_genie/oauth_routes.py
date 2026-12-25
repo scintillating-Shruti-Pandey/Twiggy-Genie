@@ -343,8 +343,6 @@ async def authorize(request: Request, db: Session = Depends(get_db_session)):
         response = _redirect_with_oauth_params(redirect_uri, values)
         response.delete_cookie(CSRF_COOKIE, path="/oauth/authorize", secure=secure_cookies(), httponly=True, samesite="strict")
         if raw_session is not None:
-            from datetime import timedelta
-
             db.add(WebSession(session_hash=hash_secret(raw_session), user_id=user.id, expires_at=utc_now() + timedelta(days=7)))
             db.commit()
             set_session_cookie(response, raw_session)
@@ -364,8 +362,6 @@ async def authorize(request: Request, db: Session = Depends(get_db_session)):
         )
     )
     if raw_session is not None:
-        from datetime import timedelta
-
         db.add(WebSession(session_hash=hash_secret(raw_session), user_id=user.id, expires_at=utc_now() + timedelta(days=7)))
     db.commit()
     values = [("code", code), ("iss", oauth_issuer())]

@@ -104,6 +104,8 @@ def register(request: Request, payload: RegisterRequest, response: Response, db:
                     default_budget=payload.budget,
                 )
             )
+            # UserAllergen references user_profiles, so persist the profile first.
+            db.flush()
             db.add_all(UserAllergen(user_id=user.id, allergen=value) for value in allergens)
             if payload.initial_address is not None:
                 add_initial_address(db, user.id, payload.initial_address)
@@ -118,7 +120,10 @@ def register(request: Request, payload: RegisterRequest, response: Response, db:
         return {"user": public_user(db, user)}
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail={"code": "email_unavailable", "message": "Email is already registered"}) from exc
+        constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint == "users_email_key":
+            raise HTTPException(status_code=409, detail={"code": "email_unavailable", "message": "Email is already registered"}) from exc
+        raise
 
 
 @router.post("/auth/login")
@@ -174,6 +179,7 @@ def evaluator_token(request: Request, payload: EvalTokenRequest, db: Session = D
     db.add(user)
     db.flush()
     db.add(UserProfile(user_id=user.id, diet=payload.diet, city=city, default_budget=payload.budget))
+    db.flush()
     db.add_all(UserAllergen(user_id=user.id, allergen=value) for value in allergens)
     client_metadata = {
         "client_name": "Twiggy evaluation bootstrap",

@@ -4,7 +4,7 @@ Twiggy Genie is a food-ordering project for the Accio Jobs / India AI Open chall
 
 ## Project status
 
-Milestone 2 (foundation and dataset ingestion) is complete. Milestone 3 authentication/profile code is in progress: account/session and OAuth routes are implemented but have not been protocol-tested. Commerce operations, the MCP endpoint/tools, agent, and frontend are not implemented yet. No evaluation results are available.
+Milestones 0-2 are complete. Milestone 3 account/session and OAuth routes are implemented and have passed manual loopback HTTP flow checks. The `/mcp` endpoint/tools, commerce operations, agent, and frontend are not implemented yet. OAuth interoperability with a real MCP client and evaluation results are not available.
 
 ## Planned architecture
 
@@ -40,7 +40,7 @@ These settings are for local loopback development only. For deployment, set the 
 
 Local PostgreSQL 18.7 is running on `127.0.0.1:5433`; host port 5432 was already occupied by another local process. The official dataset archive is excluded from Git; the source URL is documented in `PROJECT_BRIEF.md` and `DATASET_ANALYSIS.md`.
 
-Authentication routes include registration/login/logout, profile and address management, exact `POST /api/eval/token`, DCR, OAuth authorization with PKCE S256, and metadata discovery. The MCP resource endpoint and tool server are not implemented yet. OAuth flows have not been verified with MCP Inspector or another real MCP client.
+Authentication routes include registration/login/logout, profile and address management, exact `POST /api/eval/token`, DCR, OAuth authorization with PKCE S256, and metadata discovery. The MCP resource endpoint and tool server are not implemented yet. OAuth flows passed manual loopback HTTP checks for consent, PKCE, and replay/expiry handling; they have not been verified with MCP Inspector or another real MCP client. See [Testing](TESTING.md) for actual checks.
 
 Database migrations are managed with Alembic from the `backend` directory. For a new setup, copy `.env.db.example` to `.env.db` and replace the placeholder with a random local password. This workspace has a generated password in `.env.db`, which is ignored by Git. Compose binds PostgreSQL to localhost and stores data in a named volume. To rerun migrations and ingestion:
 
