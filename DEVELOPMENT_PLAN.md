@@ -32,9 +32,9 @@ Installed the approved backend runtime packages in `.venv`; direct ranges and re
 
 The concrete table, constraint, transaction, OAuth-token, and confirmation proposal is in `ARCHITECTURE.md` and `DECISIONS.md` and has owner approval. Local PostgreSQL uses the official `postgres:18.7-bookworm` image, a named persistent volume, and loopback-only host port 5433 because port 5432 was occupied.
 
-## Milestone 3 — Authentication and profiles
+## Milestone 3 — Authentication and profiles (in progress)
 
-Implement registration/login, evaluator token contract, profile/address, MCP authentication and ownership isolation. Test exact request/response contract and cross-user access denial.
+Implemented registration/login, server-side sessions, profile/address ownership, exact evaluator token shape, audience-bound opaque tokens, DCR, authorization-code + PKCE S256, and OAuth discovery metadata. Static compilation and OpenAPI generation succeeded. Protocol and adversarial verification, cross-user denial checks, failed-login/expiry/replay checks, and production rate-limiting/cookie review remain. OAuth or MCP client compatibility is not claimed until verified with a real MCP client.
 
 ## Milestone 4 — Commerce API
 

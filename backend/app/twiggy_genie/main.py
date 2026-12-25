@@ -1,15 +1,66 @@
 """ASGI application entry point for the Twiggy Genie backend."""
 
-from fastapi import FastAPI
+from http import HTTPStatus
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from .auth_routes import router as auth_router
+from .db import make_engine
+from .oauth_routes import router as oauth_router
 
 app = FastAPI(
     title="Twiggy Genie",
     version="0.1.0",
     description="Food ordering over a shared commerce API and MCP server.",
 )
+app.include_router(auth_router)
+app.include_router(oauth_router)
 
 
 @app.get("/health/live", tags=["health"])
 async def health_live() -> dict[str, str]:
     """Report that the application process is responding."""
     return {"status": "ok"}
+
+
+@app.get("/health/ready", tags=["health"])
+def health_ready() -> dict[str, str]:
+    """Report readiness only when the configured PostgreSQL database responds."""
+    try:
+        with make_engine().connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail={"code": "database_unavailable", "message": "Database is not ready"}) from exc
+    return {"status": "ready"}
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "invalid_request", "message": "Request validation failed"}},
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException):
+    if request.url.path.startswith("/oauth/"):
+        detail = exc.detail if isinstance(exc.detail, dict) else {"error": "invalid_request"}
+        return JSONResponse(status_code=exc.status_code, content=detail, headers=exc.headers)
+    if isinstance(exc.detail, dict):
+        code = str(exc.detail.get("code", "request_failed"))
+        message = str(exc.detail.get("message", "Request could not be completed"))
+    else:
+        try:
+            code = HTTPStatus(exc.status_code).name.lower()
+        except ValueError:
+            code = "request_failed"
+        message = str(exc.detail)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": code, "message": message}},
+        headers=exc.headers,
+    )
