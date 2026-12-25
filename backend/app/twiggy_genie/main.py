@@ -1,5 +1,7 @@
 """ASGI application entry point for the Twiggy Genie backend."""
 
+import asyncio
+from contextlib import asynccontextmanager
 from http import HTTPStatus
 
 from fastapi import FastAPI, HTTPException, Request
@@ -8,15 +10,34 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from .auth_routes import router as auth_router
+from .commerce_routes import router as commerce_router
 from .db import make_engine
+from .order_routes import router as order_router
+from .order_simulator import run_order_simulator
 from .oauth_routes import router as oauth_router
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    simulator = asyncio.create_task(run_order_simulator(), name="twiggy-order-status-simulator")
+    try:
+        yield
+    finally:
+        simulator.cancel()
+        try:
+            await simulator
+        except asyncio.CancelledError:
+            pass
+
 
 app = FastAPI(
     title="Twiggy Genie",
     version="0.1.0",
     description="Food ordering over a shared commerce API and MCP server.",
+    lifespan=lifespan,
 )
 app.include_router(auth_router)
+app.include_router(commerce_router)
+app.include_router(order_router)
 app.include_router(oauth_router)
 
 

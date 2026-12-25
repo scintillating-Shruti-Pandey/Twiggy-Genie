@@ -37,6 +37,24 @@ Response is exactly `{"token":"..."}`. It creates a fresh user and supplied prof
 
 Registration request fields are email, password, diet, allergens, city, optional budget, and optional initial address. Passwords are Argon2-hashed. Login creates a random opaque seven-day session whose SHA-256 hash is stored server-side; the HttpOnly, SameSite=Lax cookie is Secure whenever `COOKIE_SECURE=true` (or the issuer uses HTTPS). REST mutations remain same-site; deployment must keep the frontend and API same-site or add an explicit CSRF design before enabling cross-site cookies. Login is limited to 10 attempts per client address per five minutes; account registration to 20 per ten minutes; evaluator token issuance to 120 per minute. These limits are process-local and require an edge/shared limiter before multi-instance deployment.
 
+### Implemented Milestone 4 REST commerce routes
+
+| Method/path | Purpose |
+|---|---|
+| `GET /api/restaurants` | Search the authenticated user's profile city or an explicitly supplied city; supports cuisine, candidate dish price (`max_total`), restaurant rating, candidate ETA, spice level, diet narrowing, and result limit. Closed restaurants and dishes incompatible with profile restrictions are excluded. |
+| `GET /api/restaurants/{restaurant_id}/menu` | Return structured menu fields and per-dish eligibility/restriction codes for the authenticated profile. Restaurant description remains plain untrusted catalogue text. |
+| `GET /api/cart` | Return only the authenticated user's cart, quantities, canonical prices, subtotal/total, restaurant, and version. No tax or delivery fee is defined in the current dataset, so total equals subtotal. |
+| `POST /api/cart/items` | Add a dish and positive quantity (1?99), or increase the existing quantity; enforce diet, allergen, availability, and one-restaurant cart rules. |
+| `PATCH /api/cart/items/{dish_id}` / `DELETE /api/cart/items/{dish_id}` | Change quantity or remove an item. Each successful cart edit increments the version and invalidates outstanding previews. |
+| `POST /api/orders/preview` | Revalidate cart and create an exact ten-minute user/cart-bound preview confirmation. ETA is restaurant travel time plus the longest dish prep time. |
+| `POST /api/order-confirmations/{confirmation_id}/high-value` | Create/refresh a separate five-minute confirmation for totals above INR 2,000. |
+| `POST /api/orders` | Place only a current one-use preview; requires the second confirmation above INR 2,000. Stores immutable order item/price/address/ETA snapshots, consumes confirmations, and clears the cart atomically. |
+| `GET /api/orders/{order_id}` / `POST /api/orders/{order_id}/cancel` | Track or cancel an authenticated user's order. Cancellation is allowed only in `PLACED` and `ACCEPTED`. |
+
+`max_total` in restaurant search is a ceiling on each candidate dish's unit price; if omitted, the profile's default budget is used as that candidate ceiling. The order preview reports the actual cart total. Search ETA is calculated per eligible dish as preparation time plus travel time. Travel uses Haversine distance, an assumed 25 km/h, and ceiling to whole minutes. A default address with coordinates is used; absent coordinates use that profile city's seeded restaurant-coordinate centroid. This is a deterministic estimate, not live traffic.
+
+The in-process order simulator polls every five seconds and advances at most one lifecycle state after 15 seconds in the current state. Database row locks prevent duplicate transitions between application processes. Cancellation and delivery are terminal. This simulator is for the contest/demo lifecycle, not an external restaurant dispatch integration.
+
 ### Proposed OAuth discovery and high-value confirmation routes
 
 Implemented routes are `POST /oauth/register`, `GET/POST /oauth/authorize`, and `POST /oauth/token`, with `/.well-known/oauth-authorization-server` and protected-resource metadata at root and `/mcp` well-known paths. The authorization code flow requires PKCE S256, exact registered redirect URIs, an explicit consent action, the exact `resource` URI, a five-minute one-use code, and one-hour opaque Bearer tokens. Tokens and codes are stored only by hash. Refresh tokens, implicit flow, password grant, confidential clients, and client secrets are not supported. Public clients use DCR, limited to 30 registrations per client address per ten minutes. Redirects must be HTTPS or native loopback HTTP; wildcards and fragments are rejected. Metadata-client URL fetching is not implemented. DCR throttling is process-local and needs a shared edge control for multi-instance deployment.

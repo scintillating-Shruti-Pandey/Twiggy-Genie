@@ -4,7 +4,7 @@
 
 Requirement extraction, ZIP schema and integrity checks, injection discovery, evaluator contract checklist, and initial risks are documented in `PROJECT_BRIEF.md`, `DATASET_ANALYSIS.md`, `REQUIREMENTS.md`, and `RISKS.md`.
 
-## Milestone 1 — Architecture and technology decisions (current)
+## Milestone 1 - Architecture and technology decisions (complete)
 
 ### Deliverables prepared for review
 
@@ -35,9 +35,9 @@ The concrete table, constraint, transaction, OAuth-token, and confirmation propo
 ## Milestone 3 - Authentication and profiles (implementation complete; live route checks passed)
 
 Implemented registration/login/logout, server-side sessions, profile/address ownership, exact evaluator token shape, audience-bound opaque tokens, DCR, authorization-code + PKCE S256, and OAuth discovery metadata. Live loopback HTTP checks passed for account/profile/session behaviour, address ownership, evaluator token, DCR, OAuth consent, PKCE verifier handling, code replay, and expiry rejection. Python compilation, OpenAPI generation, and `git diff --check` passed. No test package or MCP Inspector was installed. Real MCP-client interoperability is unverified, and `/mcp` is not implemented. See `TESTING.md` for actual checks and limitations.
-## Milestone 4 — Commerce API
+## Milestone 4 - Commerce API (implementation complete; live route checks passed)
 
-Implement restaurant/menu search, ETA, carts, totals, availability, order snapshots and lifecycle.
+Implemented authenticated restaurant search and menu retrieval, structured dietary/allergen eligibility, deterministic ETA, per-user single-restaurant cart operations, canonical totals, order previews, one-use and high-value confirmation, atomic order placement with snapshots, tracking/cancellation, and a controlled order status simulator. Live route checks are recorded in `TESTING.md`. The `/mcp` transport and eight required MCP tools remain Milestone 6 work; the REST routes and shared service functions are the commerce foundation those adapters will call.
 
 ## Milestone 5 — Business rules and security
 

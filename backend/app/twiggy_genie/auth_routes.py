@@ -215,7 +215,7 @@ def update_profile(payload: ProfilePatch, user: User = Depends(get_current_user)
     changes = payload.model_dump(exclude_unset=True)
     if "allergens" in changes and changes["allergens"] is not None:
         changes["allergens"] = validate_allergens(changes["allergens"])
-    profile = db.get(UserProfile, user.id)
+    profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user.id).with_for_update())
     if profile is None:
         raise HTTPException(status_code=404, detail="Profile not found")
     for field in ("diet", "city", "budget"):

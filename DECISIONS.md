@@ -65,7 +65,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D7 — ETA, availability, and policy semantics
 
-- **Status:** Approved by owner on 2026-12-23.
+- **Status:** Approved by owner on 2026-12-23; implemented in shared commerce/order services and manually route-checked.
 - **ETA proposal:** Use Haversine distance between restaurant and saved address coordinates. Convert distance using a documented fixed assumption of 25 km/h, round travel minutes up, then add dish preparation minutes. For evaluation profiles with no address, derive a deterministic default point from that city's restaurant-coordinate centroid. This is an estimate, not live traffic. Store address coordinates for normal accounts; no geocoding provider/dependency initially.
 - **Availability proposal:** `is_open=false` always blocks orders. Treat the dataset `is_open` flag as authoritative for this contest seed and show `open_hours` as catalogue information; there is no dataset timestamp to establish whether the flag is a clock-aware snapshot.
 - **Diet proposal:** `veg` allows only `veg`; `eggetarian` allows `veg` and `egg`; `nonveg` permits all dataset classes; `jain` requires `jain_friendly=true`. Dataset cross-tab confirms every Jain-friendly record is `veg` (768), with no egg/nonveg overlap.
@@ -75,7 +75,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D8 — Data model and confirmation
 
-- **Status:** Approved by owner; SQLAlchemy model metadata and Alembic scaffolding implemented.
+- **Status:** Approved by owner; schema, order confirmation, placement, tracking/cancellation, and status progression are implemented and manually route-checked. Concurrency stress testing remains outstanding.
 - **Recommendation:** Normalized PostgreSQL tables for users/profile/address, restaurant/dish, cart/cart item, order/order item, confirmation, and status history. Confirmation secret stored hashed; user/cart-bound; expiry; single-use; conditional atomic consumption and order creation.
 - **Trade-off:** More tables than a document store, but constraints and auditability match the critical invariants.
 - **Proposed cancellation rule:** Allow cancellation in `PLACED` and `ACCEPTED`; reject starting with `PREPARING`. Keep cancellation as a terminal status recorded in history; no refund behaviour is implied.
@@ -83,6 +83,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 - **Owner approval:** Cancel only while `PLACED` or `ACCEPTED`; use separate high-value confirmation bound to the unchanged preview; the extra authenticated REST route is approved. Database constraints and transaction details still require implementation review.
 - **Schema proposal:** normalized profile/user allergens and dish allergens; source IDs retained as unique keys; one active cart per user; same-restaurant cart items protected by composite constraints; immutable order snapshots; opaque OAuth access-token hashes, one-use PKCE authorization codes, and revocable sessions.
 - **TTL:** normal preview confirmation 10 minutes; high-value confirmation 5 minutes. These application policy defaults are not externally mandated durations.
+- **Implementation detail:** cart edits, high-value confirmation, and placement lock the cart before confirmation rows. Placement rechecks profile, address, catalogue prices, dietary/allergen fields, availability, and cart version inside the transaction. Manual stale-preview and replay checks passed; concurrent race stress tests remain outstanding.
 
 ## D9 — Deployment
 
