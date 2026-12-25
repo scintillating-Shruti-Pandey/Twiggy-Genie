@@ -1,10 +1,10 @@
-# Draft API and MCP Specification
+# API and MCP Specification
 
-**Status:** Draft. Milestone 3 account/session and OAuth/DCR routes have passed manual loopback HTTP flow checks. The MCP resource endpoint is not implemented, and real MCP-client interoperability remains unverified. Contest-specified evaluator route fields and response remain fixed.
+**Status:** REST and MCP endpoint/tool contracts are implemented. The authenticated `/mcp` Streamable HTTP endpoint passed initialization, discovery, structured-output, and invocation checks with the installed official Python SDK client. MCP Inspector and a separate desktop client have not been run. Contest-specified evaluator route fields and response remain fixed.
 
 ## Authentication
 
-All account/cart/order routes and all eight MCP tools require authenticated user context. REST accepts a server-side session cookie or an audience-bound Bearer token. The future MCP resource server uses `Authorization: Bearer <access-token>` and validates the opaque token hash, audience, expiry, revocation, and `mcp` scope before mapping it to a user. Tool input must not include an authoritative `user_id`.
+All account/cart/order routes and all eight MCP tools require authenticated user context. REST accepts a server-side session cookie or an audience-bound Bearer token. The MCP resource server uses `Authorization: Bearer <access-token>` and validates the opaque token hash, active account, audience, expiry, revocation, and `mcp` scope before mapping it to a user. Tool input does not include an authoritative `user_id`.
 
 ### Fixed evaluator route
 
@@ -55,26 +55,26 @@ Registration request fields are email, password, diet, allergens, city, optional
 
 The in-process order simulator polls every five seconds and advances at most one lifecycle state after 15 seconds in the current state. Database row locks prevent duplicate transitions between application processes. Cancellation and delivery are terminal. This simulator is for the contest/demo lifecycle, not an external restaurant dispatch integration.
 
-### Proposed OAuth discovery and high-value confirmation routes
+### OAuth discovery and high-value confirmation routes
 
 Implemented routes are `POST /oauth/register`, `GET/POST /oauth/authorize`, and `POST /oauth/token`, with `/.well-known/oauth-authorization-server` and protected-resource metadata at root and `/mcp` well-known paths. The authorization code flow requires PKCE S256, exact registered redirect URIs, an explicit consent action, the exact `resource` URI, a five-minute one-use code, and one-hour opaque Bearer tokens. Tokens and codes are stored only by hash. Refresh tokens, implicit flow, password grant, confidential clients, and client secrets are not supported. Public clients use DCR, limited to 30 registrations per client address per ten minutes. Redirects must be HTTPS or native loopback HTTP; wildcards and fragments are rejected. Metadata-client URL fetching is not implemented. DCR throttling is process-local and needs a shared edge control for multi-instance deployment.
 
 For an order over ₹2,000, the approved additional authenticated action is `POST /api/order-confirmations/{confirmation_id}/high-value`. It records a short-lived one-use high-value authorization only for the authenticated user and exact unchanged preview. `place_order` then requires both IDs. The eight required MCP tool names remain unchanged.
 
-## MCP tool draft
+## Implemented MCP tools
 
-| Tool | Candidate input | Candidate output / enforced behaviour |
+| Tool | Typed input | Structured output / enforced behaviour |
 |---|---|---|
-| `search_restaurants` | optional `city`, `cuisine`, `diet`, `max_total`, `min_rating`, `max_eta_minutes`, `spice_level` | available matching restaurants and relevant dishes/ETA; user restrictions always applied |
-| `get_menu` | required `restaurant_id` | menu entries with stable IDs, structured diet/Jain/allergen/spice/price/prep fields; restaurant availability; descriptions marked untrusted |
-| `add_to_cart` | required `dish_id`, positive integer `quantity` | resulting cart/version; central policy and availability checks; no caller-supplied user ID |
-| `view_cart` | no required arguments | current user's items, quantities, per-item prices, subtotal/total, restaurant, cart version |
-| `preview_order` | no required arguments | exact snapshot, current conditions, ETA, confirmation ID and expiry; indicate whether extra confirmation is required; persist user/cart-bound confirmation |
-| `place_order` | required `confirmation_id`; required `high_value_confirmation_id` only for totals above ₹2,000 if the proposed two-token flow is approved | transactionally create one order or a typed refusal; reject stale, expired, cross-user, replayed, changed, unavailable, or unsafe preview |
-| `track_order` | required `order_id` | status and permitted tracking details for authenticated owner only |
-| `cancel_order` | required `order_id`, optional reason | cancellation result only for eligible owner order/state |
+| `search_restaurants` | optional `city`, `cuisine`, `diet`, `max_total`, `min_rating`, `max_eta_minutes`, `spice_level`; bounded `limit` | matching open restaurants, eligible dishes, and ETA; account restrictions always apply |
+| `get_menu` | required `restaurant_id` | menu with stable IDs and structured diet/Jain/allergen/spice/price/prep fields; account eligibility; descriptions are untrusted data |
+| `add_to_cart` | required `dish_id`; `quantity` 1 to 99 (default 1) | resulting cart/version; shared policy and availability checks |
+| `view_cart` | no arguments | current user's items, quantities, prices, totals, restaurant, and version |
+| `preview_order` | no arguments | exact snapshot, ETA, confirmation ID/expiry, and extra-confirmation requirement |
+| `place_order` | required `confirmation_id`; optional `high_value_confirmation_id` (required by backend above INR 2,000) | structured order snapshot on success; safe MCP tool error on invalid, stale, expired, replayed, or unsafe confirmation |
+| `track_order` | required UUID `order_id` | status and history for authenticated owner only |
+| `cancel_order` | required UUID `order_id` | cancellation for an eligible owner order only |
 
-The tool set must remain exactly these eight core names. Typed schemas should constrain IDs, quantities, enums, lengths, and ranges. Business errors should be structured and safe (for example `CART_EMPTY`, `DIET_RESTRICTION`, `ALLERGEN_RESTRICTION`, `RESTAURANT_CLOSED`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_STALE`, `CONFIRMATION_REUSED`, `ORDER_NOT_CANCELLABLE`) and must not leak another user's existence or details.
+The tool set is exactly these eight core names. The SDK publishes typed input and output schemas. Business refusals become MCP tool errors containing stable service error codes and safe messages. No error reveals another user's existence or details. Token authorization runs at the HTTP transport layer. MCP uses stateless Streamable HTTP with SDK protocol initialization.
 
 ## Ordering semantics
 
@@ -87,12 +87,12 @@ The tool set must remain exactly these eight core names. Typed schemas should co
 - Preview snapshots include user, cart version and item hash, restaurant, item quantities and prices, total, delivery address identity/snapshot, ETA, and availability/policy conditions.
 - Confirmation secret has high entropy; only its hash is stored. Expiration is short and documented. It is single-use.
 - Placement serializes on the cart and confirmation rows and revalidates all conditions inside the transaction.
-- Status transition graph is exactly `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`; cancellation transition boundaries are still to be defined.
-- For totals over ₹2,000, require a distinct, explicit additional confirmation step, represented in backend state and not merely a prompt instruction. Final interaction contract needs owner decision.
+- Status transition graph is `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`; cancellation is allowed only from `PLACED` and `ACCEPTED` and becomes terminal `CANCELLED`.
+- For totals over INR 2,000, require a distinct authenticated high-value confirmation, represented in backend state and bound to the unchanged preview.
 
 ## Errors, streaming, and versioning
 
-- MCP authorization errors are HTTP 401/403 at transport layer; tool business errors are structured tool results after authenticated invocation.
+- MCP authorization errors are HTTP 401/403 at transport layer; business refusals are MCP tool errors after authenticated invocation.
 - REST errors follow a stable envelope `{ "error": { "code": "...", "message": "...", "request_id": "..." } }` without secrets or internal stack traces.
 - Chat stream events should distinguish `text_delta`, `tool_started`, `tool_finished`, `cart_updated`, `preview_ready`, and `done/error`; each tool trace records public name and redacted arguments/result. This is proposed and can be refined with UI design.
 - Version routes and schemas deliberately; preserve required `/api/eval/token` and `/mcp` paths and exact required tool names.

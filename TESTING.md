@@ -33,7 +33,7 @@ Compilation and OpenAPI generation passed (25 paths after Milestone 4); `git dif
 ## Not verified
 
 - No automated test suite was added or run.
-- MCP Inspector and real MCP client interoperability were not tested; `/mcp` is not implemented yet.
+- Before Milestone 6, MCP Inspector and client interoperability were not tested; see the Milestone 6 checks below.
 - Multi-process rate limiting, production HTTPS/proxy settings, and deployment behavior were not tested.
 
 
@@ -44,3 +44,18 @@ Live loopback HTTP checks against the seeded PostgreSQL catalogue passed for res
 Order checks passed for a preview above INR 2,000, refusal without the extra confirmation, separate high-value authorization, order placement with item/price snapshot, replay rejection, owner tracking/history, deterministic status advancement after 15 seconds, cancellation in an allowed state, and rejection of a second cancellation. Further checks rejected cross-user confirmation use and order tracking, rejected expired previews, and confirmed cart edits make prior previews stale. A post-lock-change normal-value order smoke check also passed. Temporary evaluator accounts and resulting orders were removed.
 
 The test harnesses were inline and ephemeral; only this result record was added. No automated test suite was installed or added. The background scheduler loop itself was not observed over a full wall-clock transition; its deterministic advancement function was checked with a controlled timestamp.
+
+## Milestone 6 MCP checks
+
+Date: 2026-12-25. Used the already installed MCP Python SDK 2.4.1 client against an ephemeral loopback Uvicorn process and local PostgreSQL. No package was installed and no persistent test file was added. The temporary evaluator user, access token, cart, and preview were deleted after the run.
+
+Passed checks:
+
+- Protected-resource metadata returned the configured `/mcp` resource URL.
+- An unauthenticated MCP initialize request returned HTTP 401 with a Bearer resource-metadata challenge.
+- The MCP Python SDK client initialized using protocol version `2025-11-25` and discovered exactly the required eight tool names.
+- Tool schemas exposed typed inputs and outputs. Successful search, menu, add-to-cart, view-cart, and preview calls returned structured content.
+- `place_order` rejected a forged confirmation ID; `track_order` and `cancel_order` rejected a valid-format order UUID that did not belong to an order.
+- Health and protected-resource metadata routes remained reachable alongside the mounted MCP ASGI app.
+
+The check did not place a successful order through MCP, run MCP Inspector, or connect a separate desktop client. OAuth authorization through a separate client and production public-host/proxy behaviour remain unverified. The high-value second confirmation remains the separately approved authenticated REST action documented above; `place_order` requires its returned ID for totals above INR 2,000.

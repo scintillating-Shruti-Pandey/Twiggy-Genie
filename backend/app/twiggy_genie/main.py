@@ -14,19 +14,30 @@ from .commerce_routes import router as commerce_router
 from .db import make_engine
 from .order_routes import router as order_router
 from .order_simulator import run_order_simulator
+from .mcp_server import create_mcp_server, transport_security_settings
 from .oauth_routes import router as oauth_router
+
+mcp_server = create_mcp_server()
+mcp_transport_security, mcp_host = transport_security_settings()
+mcp_http_app = mcp_server.streamable_http_app(
+    streamable_http_path="/mcp",
+    stateless_http=True,
+    transport_security=mcp_transport_security,
+    host=mcp_host,
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    simulator = asyncio.create_task(run_order_simulator(), name="twiggy-order-status-simulator")
-    try:
-        yield
-    finally:
-        simulator.cancel()
+    async with mcp_server.session_manager.run():
+        simulator = asyncio.create_task(run_order_simulator(), name="twiggy-order-status-simulator")
         try:
-            await simulator
-        except asyncio.CancelledError:
-            pass
+            yield
+        finally:
+            simulator.cancel()
+            try:
+                await simulator
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
@@ -85,3 +96,7 @@ async def http_error_handler(request: Request, exc: HTTPException):
         content={"error": {"code": code, "message": message}},
         headers=exc.headers,
     )
+
+
+# Keep the catch-all MCP ASGI mount last so application routes remain reachable.
+app.mount("/", mcp_http_app, name="mcp")

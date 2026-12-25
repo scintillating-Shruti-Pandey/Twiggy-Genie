@@ -4,7 +4,7 @@ Twiggy Genie is a food-ordering project for the Accio Jobs / India AI Open chall
 
 ## Project status
 
-Milestones 0-2 are complete. Milestone 3 authentication and Milestone 4 catalogue/cart/order routes are implemented and have passed manual loopback HTTP flow checks. The `/mcp` endpoint/tools, agent, and frontend are not implemented yet. OAuth interoperability with a real MCP client and evaluation results are not available.
+Milestones 0-4 are implemented. The authenticated Streamable HTTP `/mcp` endpoint exposes the eight required tools and passed initialization, discovery, structured-output, authenticated invocation, and refusal checks with the installed official Python MCP SDK client. Genie and its frontend are not implemented yet. MCP Inspector and a separate desktop client have not been run, and evaluation results are not available.
 
 ## Planned architecture
 
@@ -36,11 +36,11 @@ $env:COOKIE_SECURE = 'false'
 & .\.venv\Scripts\python.exe -m uvicorn twiggy_genie.main:app --app-dir backend\app --reload
 ```
 
-These settings are for local loopback development only. For deployment, set the issuer and resource to their exact public HTTPS URLs and set `COOKIE_SECURE=true`. No additional package installation is needed for the current Milestone 3 code; it uses the already installed backend dependencies.
+These settings are for local loopback development only. For deployment, set the issuer and resource to their exact public HTTPS URLs and set `COOKIE_SECURE=true`. The MCP transport restricts Host and Origin headers to the configured resource URL. No additional package installation is needed for the MCP server; the existing environment has the locked MCP SDK 2.4.1.
 
 Local PostgreSQL 18.7 is running on `127.0.0.1:5433`; host port 5432 was already occupied by another local process. The official dataset archive is excluded from Git; the source URL is documented in `PROJECT_BRIEF.md` and `DATASET_ANALYSIS.md`.
 
-Authentication routes include registration/login/logout, profile and address management, exact `POST /api/eval/token`, DCR, OAuth authorization with PKCE S256, and metadata discovery. The MCP resource endpoint and tool server are not implemented yet. Authentication and commerce flows passed manual loopback HTTP checks; they have not been verified with MCP Inspector or another real MCP client. See [Testing](TESTING.md) for actual checks.
+Authentication routes include registration/login/logout, profile and address management, exact `POST /api/eval/token`, DCR, OAuth authorization with PKCE S256, and metadata discovery. MCP clients connect to `http://127.0.0.1:8000/mcp` for local development, use OAuth discovery and explicit consent, and send the resulting Bearer token. The evaluator bootstrap token uses the same MCP verifier. For orders over INR 2,000, obtain the separate high-value confirmation through `POST /api/order-confirmations/{confirmation_id}/high-value` before calling `place_order` with both confirmation IDs. See [API and MCP](API_SPECIFICATION.md) and [Testing](TESTING.md) for the current tool contract and verified checks.
 
 Database migrations are managed with Alembic from the `backend` directory. For a new setup, copy `.env.db.example` to `.env.db` and replace the placeholder with a random local password. This workspace has a generated password in `.env.db`, which is ignored by Git. Compose binds PostgreSQL to localhost and stores data in a named volume. To rerun migrations and ingestion:
 
@@ -64,4 +64,4 @@ To validate and safely extract the original ZIP without overwriting different lo
 
 ## Safety and evaluation
 
-The implementation will be considered complete only after backend-enforced safety, the exact evaluator token contract, all eight MCP tools, real-client MCP verification, the required confirmation flow, and at least 25 official intents are implemented and measured. This repository currently makes no security, deployment, or evaluation-success claims.
+The implementation will be considered complete only after backend-enforced safety, the exact evaluator token contract, the eight MCP tools, a compatible-client check, the required confirmation flow, and at least 25 official intents are implemented and measured. Current checks are recorded in [Testing](TESTING.md); no contest task-success or cost results are claimed.

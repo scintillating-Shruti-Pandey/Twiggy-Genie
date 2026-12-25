@@ -1,6 +1,6 @@
-# Proposed Architecture — Milestone 1 Review
+# Twiggy Genie Architecture
 
-**Status:** Stack, shared-commerce direction, first-party OAuth direction, policy defaults, high-value confirmation flow, normalized relational schema, and preview lifetimes approved by the owner. SQLAlchemy metadata, Alembic migrations, local PostgreSQL, and dataset seed ingestion are implemented. Provider is deferred to the agent milestone; deployment vendor is deferred to deployment planning.
+**Status:** Owner-approved stack and boundaries are implemented through the authenticated MCP endpoint and eight core tools. The Streamable HTTP transport passed an official Python SDK client check. Genie/provider and deployment vendor remain future work.
 
 ## Goals and boundaries
 
@@ -44,8 +44,8 @@ The Agent → MCP → App loop is intentionally protocol-level: Genie uses a rea
 ### Authentication and MCP
 
 1. A user registers/logs in through the app. An external MCP client performs the documented authorization/token flow.
-2. MCP receives `Authorization: Bearer …`; middleware validates issuer, audience/resource, expiry, and scopes and derives `user_id`. Tools never accept a user ID as authority from model arguments.
-3. `/api/eval/token` accepts the exact evaluator profile and returns only `{"token":"…"}`. The proposed token must pass the same MCP verifier and be restricted to this MCP resource. Public-client OAuth discovery/interoperability and this contest bootstrap path are both required; see owner decision O1.
+2. MCP receives `Authorization: Bearer …`; SDK middleware invokes the database token verifier, which checks the opaque token hash, active user, audience/resource, expiry, revocation, and `mcp` scope, then supplies the verified subject to tool handlers. Tools never accept a user ID as authority from model arguments.
+3. `/api/eval/token` accepts the exact evaluator profile and returns only `{"token":"…"}`. The token passes the same MCP verifier and is restricted to this MCP resource. The Python SDK client verified token use, initialization, tool discovery, and calls. A separate desktop client and MCP Inspector have not been run.
 
 ### Search and add to cart
 
@@ -115,7 +115,7 @@ The detailed draft is in `API_SPECIFICATION.md`. HTTP routes include the exact e
 - Provider keys and database credentials are server-only environment secrets. Do not log bearer tokens, passwords, raw secrets, or unnecessary personal data.
 - Add request limits, CORS allowlist, secure cookies/session handling for the web app, and CSRF protection where cookie auth is used.
 - Use a lock/version check and transaction for one-use confirmation to prevent replay and races.
-- Keep DNS-rebinding/Host validation enabled for MCP and explicitly configure the deployed hostname as directed by the official SDK.
+- Keep DNS-rebinding/Host validation enabled for MCP; the transport allowlist is built from the configured MCP resource URL and its origin.
 
 ## Deployment topology (proposal)
 

@@ -43,9 +43,9 @@ Implemented authenticated restaurant search and menu retrieval, structured dieta
 
 Implement centralized diet/allergen/budget/availability checks, confirmation persistence and transactional replay/race protection, audit-safe errors and adversarial cases.
 
-## Milestone 6 — MCP server
+## Milestone 6 — MCP server (implementation complete; SDK client checks passed)
 
-Expose and verify the eight exact tools over Streamable HTTP; test auth discovery, initialization, tool discovery/invocation, schemas, structured results, and Inspector/compatible client behaviour.
+Implemented authenticated stateless Streamable HTTP at `/mcp` with exactly eight typed tools calling the shared commerce and order services. An official Python SDK client verified OAuth protected-resource metadata, 401 for an unauthenticated initialize request, protocol initialization, tool discovery, structured responses, safe business refusals, and successful search/menu/cart/preview calls. MCP Inspector and a separate desktop client remain unverified. See `TESTING.md`.
 
 ## Milestone 7 — Genie agent
 
