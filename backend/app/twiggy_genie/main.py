@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from .auth_routes import router as auth_router
+from .chat_routes import router as chat_router
 from .commerce_routes import router as commerce_router
 from .db import make_engine
 from .order_routes import router as order_router
@@ -47,6 +48,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(auth_router)
+app.include_router(chat_router)
 app.include_router(commerce_router)
 app.include_router(order_router)
 app.include_router(oauth_router)

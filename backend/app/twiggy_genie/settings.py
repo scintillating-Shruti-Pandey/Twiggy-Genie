@@ -34,3 +34,27 @@ def secure_cookies() -> bool:
     if configured is not None:
         return configured.strip().lower() in {"1", "true", "yes"}
     return urlsplit(oauth_issuer()).scheme == "https"
+
+
+def ollama_base_url() -> str:
+    """Keep the first-party model adapter on loopback; never forward chat data remotely."""
+    value = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+    parts = urlsplit(value)
+    if (
+        parts.scheme != "http"
+        or parts.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parts.username is not None
+        or parts.password is not None
+        or parts.path not in {"", "/"}
+        or parts.query
+        or parts.fragment
+    ):
+        raise RuntimeError("OLLAMA_BASE_URL must be a loopback HTTP origin")
+    return value
+
+
+def ollama_model() -> str:
+    value = os.getenv("OLLAMA_MODEL", "llama3.2:3b").strip()
+    if not value or len(value) > 120:
+        raise RuntimeError("OLLAMA_MODEL must name a configured local model")
+    return value

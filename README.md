@@ -4,7 +4,7 @@ Twiggy Genie is a food-ordering project for the Accio Jobs / India AI Open chall
 
 ## Project status
 
-The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. The official Python MCP SDK client passed initialization, discovery, structured-output, authenticated invocation, and adversarial refusal checks. Backend safety checks also covered dietary/allergen rules and order confirmations. Genie and its frontend are not implemented, so model-level injection and multi-turn behaviour remain unverified. MCP Inspector and a separate desktop client have not been run, and evaluation results are not available.
+The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. Milestone 7 is in progress: the backend now has an authenticated streaming chat endpoint, per-user conversation state, a bounded local-model tool loop, and explicit confirmation routes. The model can use seven MCP tools; `place_order` is excluded and is called by the backend only after explicit confirmation. There is no Genie frontend yet. Model-level prompt-injection, ambiguity, and multi-turn checks remain outstanding. The existing `llama3.2:3b` model made up catalogue details during an early smoke check; deterministic tool-result grounding is implemented but awaits a live rerun. Qwen3.5 4B is the preferred stronger local candidate and its download is in progress. MCP Inspector, a separate desktop client, and official intent evaluation have not been run.
 
 ## Planned architecture
 
@@ -33,12 +33,16 @@ $env:DATABASE_URL = $databaseUrlLine.Substring('DATABASE_URL='.Length)
 $env:OAUTH_ISSUER = 'http://127.0.0.1:8000'
 $env:MCP_RESOURCE_URL = 'http://127.0.0.1:8000/mcp'
 $env:COOKIE_SECURE = 'false'
+$env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434'
+$env:OLLAMA_MODEL = 'llama3.2:3b'
 & .\.venv\Scripts\python.exe -m uvicorn twiggy_genie.main:app --app-dir backend\app --reload
 ```
 
+Genie development requires the local Ollama service at `127.0.0.1:11434` and the configured model to be present (`ollama list`). The first selected development path uses no paid API and keeps chat/profile details on the same machine. The stronger Qwen3.5 4B candidate requires a one-time model download; it is not part of the Python dependency lock.
+
 These settings are for local loopback development only. For deployment, set the issuer and resource to their exact public HTTPS URLs and set `COOKIE_SECURE=true`. The MCP transport restricts Host and Origin headers to the configured resource URL. No additional package installation is needed for the MCP server; the existing environment has the locked MCP SDK 2.4.1.
 
-Local PostgreSQL 18.7 is running on `127.0.0.1:5433`; host port 5432 was already occupied by another local process. The official dataset archive is excluded from Git; the source URL is documented in `PROJECT_BRIEF.md` and `DATASET_ANALYSIS.md`.
+The Compose configuration exposes PostgreSQL 18.7 on `127.0.0.1:5433`; host port 5432 was already occupied by another local process. Start Docker Desktop and run `docker compose up -d db` before migrations or API checks. The official dataset archive is excluded from Git; the source URL is documented in `PROJECT_BRIEF.md` and `DATASET_ANALYSIS.md`.
 
 Authentication routes include registration/login/logout, profile and address management, exact `POST /api/eval/token`, DCR, OAuth authorization with PKCE S256, and metadata discovery. MCP clients connect to `http://127.0.0.1:8000/mcp` for local development, use OAuth discovery and explicit consent, and send the resulting Bearer token. The evaluator bootstrap token uses the same MCP verifier. For orders over INR 2,000, obtain the separate high-value confirmation through `POST /api/order-confirmations/{confirmation_id}/high-value` before calling `place_order` with both confirmation IDs. See [API and MCP](API_SPECIFICATION.md) and [Testing](TESTING.md) for the current tool contract and verified checks.
 

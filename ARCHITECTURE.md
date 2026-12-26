@@ -23,10 +23,12 @@ flowchart LR
   Policy --> DB[(PostgreSQL)]
   DB --> Seed[Reproducible dataset ingestion]
   Policy --> Sim[Order status simulator]
-  Agent --> Model[Selected tool-calling model/provider]
+  Agent --> Model[Loopback Ollama tool-calling model]
 ```
 
 The Agent → MCP → App loop is intentionally protocol-level: Genie uses a real MCP client against the same `/mcp` tool interface external clients use. Internal deployment can route through a private listener; it must not call hidden service shortcuts. The browser never receives an LLM provider secret or direct authority to change orders.
+
+The first model adapter is local Ollama on loopback, configured with `OLLAMA_BASE_URL` and `OLLAMA_MODEL`. A $0 Gemini free-tier option was not selected because Google's unpaid-service terms allow submitted prompts and responses to be used for product improvement and human review. The planned stronger local candidate is Qwen3.5 4B; the download was attempted but did not complete in this environment. `llama3.2:3b` is installed and can call tools, but its first free-form response invented catalogue data. The agent therefore suppresses model-authored claims after a tool call and formats commerce replies from the structured MCP result. This grounding fix has static checks but still needs a live rerun after local PostgreSQL is started.
 
 ## Responsibilities
 
@@ -34,6 +36,7 @@ The Agent → MCP → App loop is intentionally protocol-level: Genie uses a rea
 - **API/auth:** registration/login, profile/address operations, exact evaluation token contract, chat streaming orchestration, and ordinary user-facing HTTP operations.
 - **MCP server:** transport, schema validation, authentication, and dispatch for exactly the eight contest tools.
 - **Agent:** bounded tool-calling loop, context selection, clarifying questions, deterministic order authorization state machine, and user-facing explanation. No unbounded autonomous loop.
+- **Genie persistence:** `genie_conversations` stores bounded message/tool history and short-lived display/confirmation state under the authenticated user ID. Internal MCP bearer credentials are minted for five minutes, sent only from backend to MCP, and revoked when the client session closes.
 - **Commerce/policy services:** shared validated operations used by REST and MCP adapters, including cart and order invariants. Policy is centralized here.
 - **PostgreSQL:** durable catalogue, accounts, profiles, carts, orders, confirmations, and order history. Constraints reinforce application invariants.
 - **Ingestion:** validates source schema and relationships, keeps stable R/D IDs, and makes transformations reproducible. The ZIP remains an immutable source input.

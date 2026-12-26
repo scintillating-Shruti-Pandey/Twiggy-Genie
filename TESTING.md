@@ -60,6 +60,16 @@ Passed checks:
 
 The check did not place a successful order through MCP, run MCP Inspector, or connect a separate desktop client. OAuth authorization through a separate client and production public-host/proxy behaviour remain unverified. The high-value second confirmation remains the separately approved authenticated REST action documented above; `place_order` requires its returned ID for totals above INR 2,000.
 
+## Milestone 7 Genie checks (in progress)
+
+Date: 2026-12-26. No app package was installed. `llama3.2:3b` was already installed in local Ollama. The local model completed a natural-language request through `POST /api/chat/stream`, authenticated an internal MCP client, discovered the tools, and invoked `search_restaurants`. The test account and conversation were deleted afterward. The first run exposed two SDK field-name mismatches, both corrected (`input_schema` and `structured_content`).
+
+The first completed model response invented restaurants/dishes/prices instead of following the actual tool output. Root cause analysis found the MCP SDK's structured result wrapper and that a free-form final model response could not be treated as a verified catalogue summary. The adapter now unwraps the SDK's `result` value, withholds model-authored content when tools were called, and formats commerce text directly from returned MCP fields. A pure helper check confirms the empty-search fallback is grounded and the SDK wrapper is unwrapped. The live post-fix test could not run because PostgreSQL and Docker Desktop were stopped; Docker Compose start was attempted but the Docker Desktop engine pipe was unavailable.
+
+Qwen3.5 4B is the preferred stronger local model. Its download was attempted, but the registry transfer remained near 2% at roughly 135 KB/s and was interrupted; `ollama list` confirms that it is not installed. The app remains configured to default to the already-installed `llama3.2:3b`. No claims are made about Qwen tool-call quality.
+
+Python compileall passed after the M7 changes. OpenAPI generation passed and lists `/api/chat/stream`, `/api/chat/{conversation_id}`, `/api/chat/{conversation_id}/confirm`, and `/api/chat/{conversation_id}/confirm-high-value`. Alembic migration `0003_genie_agent` applied successfully to local PostgreSQL once. A later rerun was blocked by the stopped database. `git diff --check` passed (only expected CRLF conversion warnings). Still unverified: the post-grounding live run, multi-turn references, ambiguity, prompt injection, cart preview flow, normal and high-value UI confirmation, and order placement through the two explicit confirmation endpoints.
+
 ## Milestone 5 backend guardrail checks
 
 Date: 2026-12-25. Used temporary evaluator profiles, the official MCP Python SDK client, FastAPI routes, and the local PostgreSQL catalogue. No test package or persistent test file was added. Test users, carts, confirmations, orders, and a temporary catalogue row were removed after each run.

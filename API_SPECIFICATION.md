@@ -37,6 +37,8 @@ Response is exactly `{"token":"..."}`. It creates a fresh user and supplied prof
 
 Registration request fields are email, password, diet, allergens, city, optional budget, and optional initial address. Passwords are Argon2-hashed. Login creates a random opaque seven-day session whose SHA-256 hash is stored server-side; the HttpOnly, SameSite=Lax cookie is Secure whenever `COOKIE_SECURE=true` (or the issuer uses HTTPS). REST mutations remain same-site; deployment must keep the frontend and API same-site or add an explicit CSRF design before enabling cross-site cookies. Login is limited to 10 attempts per client address per five minutes; account registration to 20 per ten minutes; evaluator token issuance to 120 per minute. These limits are process-local and require an edge/shared limiter before multi-instance deployment.
 
+Milestone 7 chat endpoints are implemented: `POST /api/chat/stream` accepts `{ "conversation_id": null, "message": "..." }` and streams SSE events (`conversation`, `tool_started`, `tool_finished`, `cart_updated`, `preview_ready`, `text_delta`, `error`, `done`). `GET /api/chat/{conversation_id}` returns the authenticated owner's transcript and a display-only pending preview. `POST /api/chat/{conversation_id}/confirm` records the first explicit confirmation; for totals above INR 2,000 it creates the second confirmation but does not place the order. `POST /api/chat/{conversation_id}/confirm-high-value` records the second explicit confirmation and then calls `place_order` through the same MCP server. The local agent's fixed MCP allowlist omits `place_order`.
+
 ### Implemented Milestone 4 REST commerce routes
 
 | Method/path | Purpose |

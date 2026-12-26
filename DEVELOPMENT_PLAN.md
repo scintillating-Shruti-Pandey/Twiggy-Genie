@@ -15,8 +15,8 @@ Requirement extraction, ZIP schema and integrity checks, injection discovery, ev
 
 ### Remaining deferred choices
 
-1. Select the first model/provider at the agent milestone after checking account access, cost, and data privacy.
-2. Select deployment after checking current platform capabilities and owner budget/account constraints.
+1. Select the cloud inference/deployment provider after checking current platform capabilities and owner budget/account constraints. M7's first local development path is recorded in D5.
+2. Select deployment after checking persistent database, streaming, and public MCP support against current owner accounts and budget.
 
 Approved on 2026-12-23: Python 3.11+ + FastAPI/ASGI + official MCP Python SDK v2 + PostgreSQL + Next.js/TypeScript; one modular backend and one shared commerce policy/service layer; first-party OAuth with PKCE plus the evaluator bootstrap token; two-step high-value confirmation; ETA, availability, diet/allergen/spice, and cancellation defaults described in `DECISIONS.md`. This records design choices, not installed package versions or verified runtime compatibility.
 
@@ -49,7 +49,11 @@ Implemented authenticated stateless Streamable HTTP at `/mcp` with exactly eight
 
 ## Milestone 7 — Genie agent
 
-Use the real MCP client and tools, add multi-turn state and clarification handling, bounded model tool loop, explicit preview/affirmation gate, streaming and trace instrumentation.
+Implement the real MCP client and tool flow, multi-turn conversation persistence, bounded model tool loop, explicit preview/affirmation gate, SSE streaming, and tool traces. An initial backend slice is present in `agent.py` and `chat_routes.py`; PostgreSQL migration `0003_genie_agent` adds user-owned conversation state and a first-party MCP client record. The tool allowlist excludes `place_order`, and server-side confirmation routes perform placement through MCP only after two explicit confirmations for orders above INR 2,000.
+
+Provider path: local Ollama, selected to meet the owner's $0 budget without sending diet/allergen conversation data to Google's unpaid API. `llama3.2:3b` is installed. It completed `search_restaurants` through MCP, but its first free-form response hallucinated catalogue data. Deterministic response grounding has been added but awaits a post-fix live rerun. Qwen3.5 4B is the preferred stronger local candidate; its listed size is 3.3–4.0 GB. The download stalled at roughly 2% and did not complete. The app still defaults to Llama 3.2 3B until the stronger model is available and verified. No package was installed.
+
+Python compilation and OpenAPI generation passed, and `git diff --check` passed. Migration `0003_genie_agent` ran successfully once against local PostgreSQL. A later live smoke rerun was blocked because PostgreSQL and Docker Desktop were stopped. The final provider/tool/confirmation path and model-level adversarial cases remain to verify. M7 is in progress, not complete.
 
 ## Milestone 8 — Frontend
 
