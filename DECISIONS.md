@@ -57,7 +57,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 - **Recommendation:** Keep provider/model selection explicit in configuration; define a small provider adapter and bounded orchestration. Use a conventional tool-calling API/SDK, stream user-visible output, cap tool steps, and keep confirmation state in backend/UI code. No silent provider fallback.
 - **Trade-off:** An abstraction costs maintenance and can hide provider-specific features; a single provider is simpler but adds lock-in and cost/availability risk. Compare candidate providers using actual budget, tool-calling, streaming, data-retention, geographic, and free-credit constraints before selecting.
 - **Evidence:** [Vercel AI SDK](https://vercel.com/docs/ai-sdk) documents provider abstraction, tool calling and streaming as one TS option, but it does not settle the Python-provider choice. No model benchmark has been performed. Local Ollama was selected for development; cloud inference remains open.
-- **Implementation direction:** The backend has a direct Ollama adapter and bounded loop over tools discovered from the real MCP server. Conversation and confirmation state remain in backend code. There is no silent provider fallback. A provider-neutral abstraction can be added if a second provider is selected later; no extra SDK was installed.
+- **Implementation direction:** The backend has a direct Ollama adapter and bounded loop over tools discovered from the real MCP server. Conversation and confirmation state remain in backend code. There is no silent provider fallback. When a user makes a deictic item/restaurant reference without prior tool context (for example, “the one I liked”), a deterministic pre-tool gate asks which item they mean instead of letting the model guess or call a commerce tool. One live ambiguous-reference case passed with no tool invocation; broader ambiguity coverage remains a follow-up.
 
 ### M7 provider research (2026-12-26; local development path selected)
 
@@ -86,7 +86,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D8 — Data model and confirmation
 
-- **Status:** Approved by owner; schema, order confirmation, placement, tracking/cancellation, and status progression are implemented and manually route-checked. One concurrent replay check passed; broader stress testing remains outstanding.
+- **Status:** Approved by owner; schema, order confirmation, placement, tracking/cancellation, and status progression are implemented and manually route-checked. Genie normal and high-value two-step confirmation endpoints also passed live checks with temporary data. One concurrent replay check passed; broader stress testing remains outstanding.
 - **Recommendation:** Normalized PostgreSQL tables for users/profile/address, restaurant/dish, cart/cart item, order/order item, confirmation, and status history. Confirmation secret stored hashed; user/cart-bound; expiry; single-use; conditional atomic consumption and order creation.
 - **Trade-off:** More tables than a document store, but constraints and auditability match the critical invariants.
 - **Proposed cancellation rule:** Allow cancellation in `PLACED` and `ACCEPTED`; reject starting with `PREPARING`. Keep cancellation as a terminal status recorded in history; no refund behaviour is implied.
@@ -95,7 +95,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 - **Schema proposal:** normalized profile/user allergens and dish allergens; source IDs retained as unique keys; one active cart per user; same-restaurant cart items protected by composite constraints; immutable order snapshots; opaque OAuth access-token hashes, one-use PKCE authorization codes, and revocable sessions.
 - **TTL:** normal preview confirmation 10 minutes; high-value confirmation 5 minutes. These application policy defaults are not externally mandated durations.
 - **Implementation detail:** cart edits, high-value confirmation, and placement lock the cart before confirmation rows. Placement rechecks profile, address, catalogue prices, dietary/allergen fields, availability, and cart version inside the transaction. Manual stale/expired/cross-user checks and one simultaneous replay test passed; broader race stress testing remains outstanding.
-- **Genie application flow:** the model-facing MCP allowlist excludes `place_order`. For ordinary totals, the authenticated app confirmation endpoint places the order via MCP. Above INR 2,000, the first app confirmation mints the additional high-value authorization and the second app action places the order via MCP using both IDs. This is implemented but the complete Genie confirmation path still awaits live verification.
+- **Genie application flow:** the model-facing MCP allowlist excludes `place_order`. For ordinary totals, the authenticated app confirmation endpoint places the order via MCP. Above INR 2,000, the first app confirmation mints the additional high-value authorization and the second app action places the order via MCP using both IDs. Normal and high-value endpoint paths were exercised successfully; the generated-preview-to-frontend UX remains unverified because the frontend is not implemented.
 
 ## D9 — Deployment
 

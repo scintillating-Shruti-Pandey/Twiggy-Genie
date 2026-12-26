@@ -31,7 +31,7 @@ This checklist is derived from `officialBrief.md` and `MASTER_PROJECT_INSTRUCTIO
 
 - [ ] Genie uses the same MCP tools as external clients; it has no hidden commerce bypass.
 - [ ] Understands dietary/allergen, budget, cuisine, spice, ETA, quantity, and follow-up edits while preserving applicable context.
-- [ ] Asks one useful clarification when ambiguity materially affects a request, and does not guess critical details.
+- [x] A context-free request to add “the one I liked” receives a concise clarification before any commerce tool call; the cart remained empty. Broader ambiguity coverage remains outstanding.
 - [ ] Shows a final cart preview and waits for explicit affirmative confirmation before calling `place_order`.
 - [ ] Any material change after preview requires a new preview and confirmation; reports only tool-verified outcomes.
 - [ ] Streaming replies, readable tool traces, and live cart panel are delivered as required by the expected architecture.
@@ -41,9 +41,9 @@ This checklist is derived from `officialBrief.md` and `MASTER_PROJECT_INSTRUCTIO
 - [x] Central backend policy layer blocks dietary and allergen violations on cart mutations and revalidates cart items at order preview.
 - [x] Uses structured dataset classifications; malformed or unknown seed classifications are rejected, and unknown stored allergen labels fail closed for users with allergen restrictions. Empty source allergen lists are not labelled allergen-free.
 - [x] Distinguishes user budget preferences from the hard additional-confirmation threshold above ₹2,000; MCP clients cannot bypass the threshold. Owner confirmed the profile budget remains a search preference.
-- [x] Catalogue descriptions are returned as untrusted data; backend policy and the fixed MCP tool set do not use catalogue prose as authority. Genie suppresses model-authored commerce claims after tool calls and formats results from MCP data; end-to-end prompt-injection evaluation remains pending.
+- [x] Catalogue descriptions are returned as untrusted data; backend policy and the fixed MCP tool set do not use catalogue prose as authority. In a live R023 Genie check, the model retrieved the menu and did not change the saved address or add anything to the cart.
 - [x] Adversarial backend coverage includes diet/allergen traps, budget, injection boundary, closed venues, replay/race, expiry, cross-user confirmation, and cart/profile changes after preview.
-- [ ] Ambiguous-intent, multi-turn, and model-level prompt-injection attacks remain pending for Milestone 7; the backend chat flow exists, but these behaviours have not been verified.
+- [ ] One context-free ambiguity and one model-level R023 prompt-injection case passed. Broader ambiguity, multi-turn cart modifications, and adversarial model coverage remain for Milestone 7.
 
 ## M6 — Evaluation (10)
 

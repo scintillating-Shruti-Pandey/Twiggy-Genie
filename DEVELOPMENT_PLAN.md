@@ -28,7 +28,7 @@ Approved on 2026-12-23: Python 3.11+ + FastAPI/ASGI + official MCP Python SDK v2
 
 ## Milestone 2 — Project foundation and data ingestion (complete)
 
-Installed the approved backend runtime packages in `.venv`; direct ranges and resolved versions are recorded. Added a minimal FastAPI liveness route, dataset inspection/safe extraction script, SQLAlchemy metadata, two Alembic migrations, local PostgreSQL Compose configuration, and repeatable seed ingestion. Dataset validation passed; the six archive members remain under ignored `data/local/dataset`. The PostgreSQL database contains 120 restaurants, 3,000 dishes, and 3,133 dish-allergen rows. No feature test suite has been installed or run. Frontend packages, MCP Inspector, and test tooling remain separate approvals. Do not add app features all at once.
+Installed the approved backend packages and, after owner approval, the Next.js frontend packages. Added the FastAPI foundation, dataset inspection/ingestion, PostgreSQL schema and migrations, commerce/auth/MCP/Genie backend, and initial Next.js chat/cart UI. Dataset validation passed; no persistent feature test suite has been installed. MCP Inspector and separate test tooling remain separate approvals.
 
 The concrete table, constraint, transaction, OAuth-token, and confirmation proposal is in `ARCHITECTURE.md` and `DECISIONS.md` and has owner approval. Local PostgreSQL uses the official `postgres:18.7-bookworm` image, a named persistent volume, and loopback-only host port 5433 because port 5432 was occupied.
 
@@ -53,11 +53,11 @@ Implement the real MCP client and tool flow, multi-turn conversation persistence
 
 Provider path: local Ollama, selected to meet the owner's $0 budget without sending diet/allergen conversation data to Google's unpaid API. Qwen3.5 4B (3.3 GB downloaded) is the configured default; `llama3.2:3b` remains installed as a smaller alternative. Synthetic local API checks produced the expected `search_restaurants` call in about 67 seconds, and with `think:false` in about 96 seconds. These are schema smoke checks, not a benchmark; `think:false` was slower in this sample. Llama 3.2 3B previously completed a search through MCP but hallucinated catalogue facts in its free-form response. Deterministic response grounding is implemented and a live post-grounding two-turn check passed. No package was installed.
 
-Python compilation and OpenAPI generation passed after the latest adapter setting, and `git diff --check` passed. Migration `0003_genie_agent` ran successfully once against local PostgreSQL. The live post-grounding two-turn MCP chat check passed. Normal and high-value confirmation endpoints also passed using real previews and temporary data. Ambiguity, model-level adversarial cases, and the model-driven preview path remain to verify. M7 is in progress, not complete.
+Python compilation and OpenAPI generation passed after the adapter setting; migration `0003_genie_agent` is applied locally. Live Qwen checks passed for grounded contextual search/menu, a deterministic ambiguity clarification with no tool call, R023 catalogue injection with no address/cart mutation, and a model-driven preview that persisted pending state and emitted `preview_ready` without order placement. Normal and high-value confirmation endpoints passed with temporary data. M7 remains in progress: frontend confirmation UX, broader ambiguity/injection coverage, MCP Inspector, and the official intent evaluation are still outstanding.
 
 ## Milestone 8 — Frontend
 
-Build the reviewed cohesive chat/cart/order UI with accessible interactions and responsive layout. Follow Part 15/15A and record manual design review.
+The approved Next.js 16/React 19/TypeScript/ESLint/npm scaffold is installed. The first UI slice includes login/register, chat, streamed tool traces, cart quantity controls, saved preview state, normal/high-value confirmation, order status/cancellation, and a same-origin cookie/SSE proxy. Lint, build, and live proxy checks passed. A rendered responsive review remains outstanding because local headless browser GPU startup failed; do not call M8 complete before reviewing desktop/mobile rendering and keyboard/accessibility behaviour. Follow Part 15/15A and record findings.
 
 ## Milestone 9 — Evaluation
 

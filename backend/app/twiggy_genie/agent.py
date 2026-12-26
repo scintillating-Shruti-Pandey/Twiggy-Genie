@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextlib import asynccontextmanager
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
@@ -235,6 +236,19 @@ def _is_commerce_request(user_text: str, has_context: bool) -> bool:
     return any(word in normalized for word in words) or (has_context and len(normalized.split()) <= 8)
 
 
+def _unresolved_reference(user_text: str, has_context: bool) -> bool:
+    """Recognize deictic item references that have no earlier chat context."""
+    if has_context:
+        return False
+    patterns = (
+        r"\b(?:it|that|this)\b",
+        r"\b(?:first|second|third|last|other)\s+one\b",
+        r"\bthe\s+one\s+i\s+(?:liked|chose|picked|mentioned)\b",
+        r"\bthe\s+(?:dish|restaurant)\s+i\s+(?:liked|chose|picked)\b",
+    )
+    return any(re.search(pattern, user_text.casefold()) for pattern in patterns)
+
+
 async def _ollama_turn(client: AsyncClient, messages: list[dict[str, Any]], tools: list[dict[str, Any]]):
     response_message: dict[str, Any] = {"role": "assistant", "content": "", "tool_calls": []}
     async with client.stream(
@@ -276,6 +290,11 @@ async def run_agent_turn(
     messages = list(history[-MAX_HISTORY_MESSAGES:])
     has_commerce_context = any(message.get("role") == "tool" for message in messages)
     messages.append({"role": "user", "content": user_text})
+    if _unresolved_reference(user_text, has_commerce_context):
+        clarification = "Which dish or restaurant do you mean? Please name it or choose one from a menu."
+        await emit("text_delta", {"text": clarification})
+        messages.append({"role": "assistant", "content": clarification})
+        return messages
     total_calls = 0
     last_tool_name: str | None = None
     last_tool_value: Any = None
