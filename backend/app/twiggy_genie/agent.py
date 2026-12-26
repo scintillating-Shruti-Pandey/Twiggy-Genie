@@ -240,7 +240,8 @@ async def _ollama_turn(client: AsyncClient, messages: list[dict[str, Any]], tool
     async with client.stream(
         "POST",
         f"{ollama_base_url()}/api/chat",
-        json={"model": ollama_model(), "messages": messages, "tools": tools, "stream": True},
+        # The agent does not consume model reasoning or send it to the chat client.
+        json={"model": ollama_model(), "messages": messages, "tools": tools, "think": False, "stream": True},
     ) as response:
         response.raise_for_status()
         async for line in response.aiter_lines():

@@ -54,7 +54,7 @@ def ollama_base_url() -> str:
 
 
 def ollama_model() -> str:
-    value = os.getenv("OLLAMA_MODEL", "llama3.2:3b").strip()
+    value = os.getenv("OLLAMA_MODEL", "qwen3.5:4b").strip()
     if not value or len(value) > 120:
         raise RuntimeError("OLLAMA_MODEL must name a configured local model")
     return value

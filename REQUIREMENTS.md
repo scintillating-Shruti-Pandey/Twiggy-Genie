@@ -41,9 +41,9 @@ This checklist is derived from `officialBrief.md` and `MASTER_PROJECT_INSTRUCTIO
 - [x] Central backend policy layer blocks dietary and allergen violations on cart mutations and revalidates cart items at order preview.
 - [x] Uses structured dataset classifications; malformed or unknown seed classifications are rejected, and unknown stored allergen labels fail closed for users with allergen restrictions. Empty source allergen lists are not labelled allergen-free.
 - [x] Distinguishes user budget preferences from the hard additional-confirmation threshold above ₹2,000; MCP clients cannot bypass the threshold. Owner confirmed the profile budget remains a search preference.
-- [x] Catalogue descriptions are returned as untrusted data; backend policy and the fixed MCP tool set do not use catalogue prose as authority. End-to-end model prompt-injection resistance remains pending until Genie exists.
+- [x] Catalogue descriptions are returned as untrusted data; backend policy and the fixed MCP tool set do not use catalogue prose as authority. Genie suppresses model-authored commerce claims after tool calls and formats results from MCP data; end-to-end prompt-injection evaluation remains pending.
 - [x] Adversarial backend coverage includes diet/allergen traps, budget, injection boundary, closed venues, replay/race, expiry, cross-user confirmation, and cart/profile changes after preview.
-- [ ] Ambiguous-intent and multi-turn agent attacks remain pending for Milestone 7, because Genie is not implemented yet.
+- [ ] Ambiguous-intent, multi-turn, and model-level prompt-injection attacks remain pending for Milestone 7; the backend chat flow exists, but these behaviours have not been verified.
 
 ## M6 — Evaluation (10)
 

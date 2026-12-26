@@ -4,7 +4,7 @@ Twiggy Genie is a food-ordering project for the Accio Jobs / India AI Open chall
 
 ## Project status
 
-The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. Milestone 7 is in progress: the backend now has an authenticated streaming chat endpoint, per-user conversation state, a bounded local-model tool loop, and explicit confirmation routes. The model can use seven MCP tools; `place_order` is excluded and is called by the backend only after explicit confirmation. There is no Genie frontend yet. Model-level prompt-injection, ambiguity, and multi-turn checks remain outstanding. The existing `llama3.2:3b` model made up catalogue details during an early smoke check; deterministic tool-result grounding is implemented but awaits a live rerun. Qwen3.5 4B is the preferred stronger local candidate and its download is in progress. MCP Inspector, a separate desktop client, and official intent evaluation have not been run.
+The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. Milestone 7 is in progress: the backend now has an authenticated streaming chat endpoint, per-user conversation state, a bounded local-model tool loop, and explicit confirmation routes. The model can use seven MCP tools; `place_order` is excluded and is called by the backend only after explicit confirmation. There is no Genie frontend yet. Qwen3.5 4B completed a live two-turn search then menu check through the authenticated MCP client; both replies matched structured tool results. Ambiguity, model-level prompt injection, and confirmation flows remain unverified. MCP Inspector, a separate desktop client, and official intent evaluation have not been run.
 
 ## Planned architecture
 
@@ -34,11 +34,11 @@ $env:OAUTH_ISSUER = 'http://127.0.0.1:8000'
 $env:MCP_RESOURCE_URL = 'http://127.0.0.1:8000/mcp'
 $env:COOKIE_SECURE = 'false'
 $env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434'
-$env:OLLAMA_MODEL = 'llama3.2:3b'
+$env:OLLAMA_MODEL = 'qwen3.5:4b'
 & .\.venv\Scripts\python.exe -m uvicorn twiggy_genie.main:app --app-dir backend\app --reload
 ```
 
-Genie development requires the local Ollama service at `127.0.0.1:11434` and the configured model to be present (`ollama list`). The first selected development path uses no paid API and keeps chat/profile details on the same machine. The stronger Qwen3.5 4B candidate requires a one-time model download; it is not part of the Python dependency lock.
+Genie development requires the local Ollama service at `127.0.0.1:11434` and the configured model to be present (`ollama list`). The selected development path uses no paid API and keeps chat/profile details on the same machine. Qwen3.5 4B is the default model; its 3.3 GB model files are not part of the Python dependency lock. Set `OLLAMA_MODEL=llama3.2:3b` to use the smaller model instead.
 
 These settings are for local loopback development only. For deployment, set the issuer and resource to their exact public HTTPS URLs and set `COOKIE_SECURE=true`. The MCP transport restricts Host and Origin headers to the configured resource URL. No additional package installation is needed for the MCP server; the existing environment has the locked MCP SDK 2.4.1.
 
