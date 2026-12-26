@@ -673,13 +673,16 @@ input::placeholder {
 
 .auth-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 100vh;
   place-items: center;
   padding: 32px 16px;
 }
 
 .auth-panel {
-  width: min(100%, 500px);
+  width: 100%;
+  max-width: 500px;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--surface);

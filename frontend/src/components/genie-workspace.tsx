@@ -260,6 +260,7 @@ export function GenieWorkspace() {
           updateMessage(assistantMessage.id, (message) => ({ ...message, text: assistantText }));
         } else if (eventName === "preview_ready") {
           setPendingPreview(data as unknown as Preview);
+          void refreshCart().catch((error) => setNotice(displayError(error)));
         } else if (eventName === "error" && typeof data.message === "string") {
           setNotice(data.message);
         } else if (eventName === "done") {

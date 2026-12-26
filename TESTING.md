@@ -93,7 +93,11 @@ Passed checks:
 - Live local proxy checks passed for session cookie forwarding, authenticated `/api/me`, streamed SSE events (`conversation`, `text_delta`, `done`), logout revocation, and subsequent rejection of the revoked session. The temporary account was removed.
 - The proxy rejects empty and traversal-style API paths before forwarding.
 
-Rendered desktop/mobile and keyboard/focus review remains pending. Attempts to start local headless Edge and Chrome failed at GPU process startup in this environment, so no screenshot or rendered viewport review is claimed. These checks did not install a browser/testing dependency or create a persistent test suite.
+Rendered review completed for the sign-in page at 1440 px desktop and 390 px mobile, and the registration page at 390 px mobile, using installed Edge with explicit viewport emulation. The mobile auth panel measured 358 px inside a 390 px viewport; document scroll width was 390 px, so there was no horizontal overflow. The registration form exposed field labels and required states and remained vertically scrollable. Keyboard tab traversal on sign-in reached the home link, email, password, submit, and account-creation controls in that order; each interactive control showed a focus outline. The mobile sizing review found and fixed a narrow-width auth panel sizing issue.
+
+An authenticated browser session was checked against the local FastAPI/PostgreSQL services. Registration succeeded; the initial empty workspace rendered at desktop size. The UI then sent a real chat request, displayed the `search_restaurants` (10 results), `add_to_cart`, and `preview_order` tool trace, and rendered a preview for one Medu Vada from Sweet Corner 85 at INR 341. No order was placed. At mobile width, the chat view and cart/preview view rendered without horizontal overflow, and the cart entry opened the cart panel.
+
+The first live preview capture exposed a transient state mismatch while the model was still finishing its reply: the preview showed the new item while the cart panel still showed empty. The UI now calls `GET /api/cart` as soon as `preview_ready` arrives; this follow-up change passed lint/build but has not yet been replayed in a second slow model session. Normal and high-value confirmation screens, populated cart controls, and post-order tracking/cancellation remain pending frontend review. Two temporary review users and their dependent data were removed. No browser/testing dependency or persistent test suite was installed or added.
 
 ## Milestone 5 backend guardrail checks
 
