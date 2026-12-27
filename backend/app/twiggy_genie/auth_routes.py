@@ -45,6 +45,20 @@ def validate_allergens(values: list[str]) -> list[str]:
     return normalized
 
 
+def catalogue_city(db: Session, value: str) -> str:
+    city = db.scalar(
+        select(Restaurant.city)
+        .where(func.lower(Restaurant.city) == value.strip().lower())
+        .limit(1)
+    )
+    if city is None:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "unknown_city", "message": "City is not present in the contest catalogue"},
+        )
+    return city
+
+
 def public_user(db: Session, user: User) -> dict[str, Any]:
     profile = db.get(UserProfile, user.id)
     if profile is None:
@@ -92,6 +106,7 @@ def register(request: Request, payload: RegisterRequest, response: Response, db:
     raw_session = new_secret()
     try:
         with db.begin():
+            city = catalogue_city(db, payload.city)
             if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
                 raise HTTPException(status_code=409, detail={"code": "email_unavailable", "message": "Email is already registered"})
             db.add(user)
@@ -100,7 +115,7 @@ def register(request: Request, payload: RegisterRequest, response: Response, db:
                 UserProfile(
                     user_id=user.id,
                     diet=payload.diet,
-                    city=payload.city,
+                    city=city,
                     default_budget=payload.budget,
                 )
             )
@@ -169,9 +184,7 @@ def evaluator_token(request: Request, payload: EvalTokenRequest, db: Session = D
     if not allow_attempt(f"eval:{ip}", limit=120, window_seconds=60):
         raise HTTPException(status_code=429, detail={"code": "rate_limited", "message": "Too many evaluation-token requests"}, headers={"Retry-After": "60"})
     allergens = validate_allergens(payload.allergens)
-    city = db.scalar(select(Restaurant.city).where(func.lower(Restaurant.city) == payload.city.casefold()).limit(1))
-    if city is None:
-        raise HTTPException(status_code=422, detail={"code": "unknown_city", "message": "City is not present in the contest catalogue"})
+    city = catalogue_city(db, payload.city)
 
     user = User()
     raw_token = new_secret()
@@ -215,6 +228,8 @@ def update_profile(payload: ProfilePatch, user: User = Depends(get_current_user)
     changes = payload.model_dump(exclude_unset=True)
     if "allergens" in changes and changes["allergens"] is not None:
         changes["allergens"] = validate_allergens(changes["allergens"])
+    if "city" in changes and changes["city"] is not None:
+        changes["city"] = catalogue_city(db, changes["city"])
     profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user.id).with_for_update())
     if profile is None:
         raise HTTPException(status_code=404, detail="Profile not found")

@@ -183,3 +183,15 @@ Date: 2026-12-27. Parsed the new root `render.yaml` with the already-installed P
 ## Supabase hosted database setup (owner-run)
 
 Date: 2026-12-27. The owner ran the Alembic migrations against the new Supabase PostgreSQL database; migrations `0001_initial`, `0002_price_band`, and `0003_genie_agent` completed. The owner then ran `backend/scripts/seed_database.py`, which reported **120 restaurants, 3,000 dishes, and 3,133 dish-allergen rows**. No connection string or credential is recorded here. Render/Vercel deployment and application checks against this database remain pending.
+
+## First Render deploy (owner-run)
+
+Date: 2026-12-27. Render's build completed successfully, but the start command failed during Alembic database connection. The configured Supabase direct endpoint resolved to IPv6, and Render reported `Network is unreachable`. No migrations could run from Render. Correct `DATABASE_URL` to Supabase's Session pooler URL (port 5432, URL-encoded password, `postgresql+psycopg://` scheme) and redeploy. The locally seeded Supabase database is intact.
+
+The owner changed Render's `DATABASE_URL` to the Supabase Session pooler and the service deployed. The owner reports `{"status":"ready"}` from `https://twiggy-genie-api-lbz8.onrender.com/health/ready`. This confirms the process is live and its database readiness check succeeds; authenticated API/MCP behaviour and Genie inference remain unverified.
+
+The owner reports that Vercel deployed the frontend and marked it **Ready** at `https://twiggy-genie-rose-omega.vercel.app`. The web retrieval tool could not access the URL in this environment, so browser rendering, cookie forwarding, API proxying, and SSE streaming are not independently verified yet.
+
+## Vercel browser smoke check and follow-up (owner-provided screenshot)
+
+The screenshot shows that the Vercel UI made a backend request and invoked `search_restaurants`. It then showed two errors: a model-produced `diet="vegetarian"` rejected by the exact MCP enum, and `delivery_location_unavailable` because the account profile city was Ayodhya and no catalogue-centroid fallback exists for that city. This is evidence of an attempted tool path, not a successful search. Source remediation was made to normalize clear diet aliases before MCP, validate profile city against the catalogue, and restrict signup choices to the six dataset cities. No tests have been run for these changes; redeployment and a fresh supported-city account are required for verification.

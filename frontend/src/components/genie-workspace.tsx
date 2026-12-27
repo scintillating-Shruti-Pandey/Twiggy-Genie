@@ -21,6 +21,8 @@ type ConversationSnapshot = {
   requires_second_confirmation: boolean;
 };
 
+const CATALOGUE_CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as const;
+
 const emptyCart: Cart = {
   id: null,
   version: 0,
@@ -433,7 +435,13 @@ export function GenieWorkspace() {
                 <div className="form-row">
                   <label>
                     City
-                    <input value={city} onChange={(event) => setCity(event.target.value)} required />
+                    <select value={city} onChange={(event) => setCity(event.target.value)}>
+                      {CATALOGUE_CITIES.map((catalogueCity) => (
+                        <option key={catalogueCity} value={catalogueCity}>
+                          {catalogueCity}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label>
                     Diet

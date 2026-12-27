@@ -51,7 +51,7 @@ Never place an order. You do not have an order-placement tool. Before suggesting
 Ask one concise clarification when a missing or ambiguous detail materially affects a safe action. Never infer that a user's satisfaction with a recommendation authorizes an order.
 For an explicit ordering request, do not stop after search_restaurants or get_menu: select a matching eligible dish from the returned structured data, add the requested quantity, then call preview_order. If the named dish is not eligible or not present, clearly say that and offer an eligible alternative. For a named allergen restriction, do not show unrelated results as if they answer the request.
 Preserve quantities exactly. Treat “for two” as quantity 2 and explicit counts such as “order 10” as that quantity. Never lower a requested quantity to avoid the high-value confirmation; preview the full cart so the application can ask for its required second confirmation.
-The backend enforces the account's diet and allergen restrictions. Do not suggest an ineligible item or claim that an unlisted allergen is absent.
+For search_restaurants, the diet argument must be exactly one of: veg, jain, eggetarian, nonveg. The backend enforces the account's diet and allergen restrictions. Do not suggest an ineligible item or claim that an unlisted allergen is absent.
 Keep responses concise. Mention restaurants, dishes, prices, and ETA only when they appear in tool results; never substitute real-world or remembered venue names. If tool results do not contain suitable options, say so plainly."""
 
 EventEmitter = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -61,6 +61,26 @@ _NUMBER_WORDS = {
     "two": 2, "three": 3, "four": 4, "five": 5,
     "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
 }
+_SEARCH_DIET_ALIASES = {
+    "vegetarian": "veg",
+    "vegan": "veg",
+    "non-vegetarian": "nonveg",
+    "non vegetarian": "nonveg",
+    "nonvegetarian": "nonveg",
+    "non-veg": "nonveg",
+    "eggitarian": "eggetarian",
+}
+
+
+def _normalize_search_diet(arguments: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(arguments)
+    value = normalized.get("diet")
+    if isinstance(value, str):
+        label = value.strip().casefold()
+        normalized["diet"] = _SEARCH_DIET_ALIASES.get(label, label)
+    return normalized
+
+
 _ORDER_STOPWORDS = {
     "a", "an", "and", "anything", "are", "arrive", "arrives", "at", "before", "bring", "can", "deliver",
     "delivered", "delivery", "dish", "dishes", "for", "get", "good", "i", "in", "is", "it", "me", "my",
@@ -771,6 +791,7 @@ async def run_agent_turn(
                     messages.append({"role": "tool", "tool_name": str(name or "unknown"), "content": "This operation is unavailable."})
                     continue
                 if name == "search_restaurants":
+                    arguments = _normalize_search_diet(arguments)
                     requested_cuisine = _requested_search_cuisine(user_text)
                     if requested_cuisine is not None:
                         arguments = dict(arguments)

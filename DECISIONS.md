@@ -121,3 +121,11 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 - **Status:** Confirmed by owner on 2026-12-25.
 - **Decision:** The profile budget remains a search preference that caps candidate dish unit prices. It is not a hard cap on cart or order total. The separate hard additional-confirmation threshold remains strictly above INR 2,000 and is evaluated against the actual cart total.
 - **Reason:** Keep a normal discovery preference distinct from the required high-value safety confirmation. The backend still revalidates the high-value step during placement.
+
+## D11 — Profile city must resolve to catalogue city
+
+- **Status:** Implemented as a deployment correctness guardrail on 2026-12-27; no schema change.
+- **Decision:** Registration, profile city updates, and evaluator-token creation resolve cities case-insensitively against seeded restaurant cities and store the catalogue's canonical spelling. The signup form lists the six dataset cities: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.
+- **Reason:** ETA fallback derives a default coordinate from the profile city's restaurant coordinates. A free-form city such as Ayodhya cannot be resolved and causes a valid restaurant search to fail before results return. The official catalogue analysis records 20 restaurants in each of the six supported cities.
+- **Existing accounts:** No automatic account migration or profile rewrite. Existing users with an unsupported city must select a supported city through an available profile update or register a new demo account.
+- **Related agent compatibility:** Genie maps only clear natural-language aliases (`vegetarian`/`vegan` to `veg`, non-vegetarian variants to `nonveg`, and `eggitarian` to `eggetarian`) before calling the unchanged typed MCP search tool. Unknown labels still reach MCP validation and fail closed.

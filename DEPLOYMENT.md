@@ -10,7 +10,7 @@ The project owner creates the accounts and services. Never put database password
 
 1. Create a Supabase Free project and keep its database password private.
 2. In the Supabase dashboard's **Connect** panel, copy a PostgreSQL connection string. Prefer a direct connection for the long-running Render service if its network supports IPv6; otherwise use the **Session pooler** string. Do not use the transaction pooler for this service without validating SQLAlchemy/Alembic compatibility. Supabase documents the connection modes and their network constraints in [Connect to Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres).
-3. Choose the **Session pooler** connection string unless you know the Render service can reach Supabase's IPv6 direct endpoint. Replace `[YOUR-DATABASE-PASSWORD]` with the new password, percent-encoding any reserved characters in the password, then convert the prefix from `postgresql://` to `postgresql+psycopg://` for the project's driver. Keep the URL only in a local PowerShell process environment; do not save it to a tracked file or paste it into a command that enters shell history. Supabase documents the reserved-character rule in its [connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
+3. Use the **Session pooler** connection string for this deployment. The Render instance attempted Supabase's direct IPv6 endpoint and failed with `Network is unreachable`; Supabase's shared Session pooler supports IPv4. Use the host, port, and username exactly as shown by Supabase (the Session pooler uses port `5432`). Replace `[YOUR-DATABASE-PASSWORD]` with the current password, percent-encoding any reserved characters in the password, then convert the prefix from `postgresql://` to `postgresql+psycopg://` for the project's driver. Keep the URL only in a local PowerShell process environment; do not save it to a tracked file or paste it into a command that enters shell history. Supabase documents the modes and password encoding in its [connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
 4. From the repository root, run the existing migrations and seed script against that database. The secure prompt masks the URL while you type. This uses the repository's existing Python environment and local ignored dataset files:
 
    ```powershell
@@ -40,20 +40,20 @@ The project owner creates the accounts and services. Never put database password
 
 1. In Render, create a Blueprint from this repository and select the root `render.yaml`.
 2. Before the first deployment, fill in the prompted environment variables in Render's dashboard:
-   - `DATABASE_URL`: the same Supabase URL used for seeding, with the `postgresql+psycopg://` scheme.
+   - `DATABASE_URL`: the Supabase Session pooler URL (port 5432) with the `postgresql+psycopg://` scheme. Do not use the direct `db.<project-ref>.supabase.co` URL for this Render service; Render cannot reach its IPv6 address.
    - `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID.
    - `CLOUDFLARE_API_TOKEN`: a server-side API token scoped to Workers AI. Create it in Cloudflare and enter it only in the Render dashboard. Never put it in Git, a frontend variable, or chat.
    The app derives `OAUTH_ISSUER` and `MCP_RESOURCE_URL` from Render's `RENDER_EXTERNAL_URL` automatically. If you later attach a custom domain, set `OAUTH_ISSUER` to its HTTPS origin and `MCP_RESOURCE_URL` to that origin plus `/mcp` in Render's dashboard.
 3. Render Free does not support a pre-deploy command. The start command therefore runs Alembic migrations before Uvicorn on each start. The migration command must succeed before the service starts.
-4. Once deployed, check `https://<service>.onrender.com/health/ready` and expect `{"status":"ready"}`. Then verify `POST /api/eval/token` and authenticated MCP initialization/tool discovery over the public `/mcp` URL before sending that URL to any evaluator.
+4. The owner deployed this service at `https://twiggy-genie-api-lbz8.onrender.com`; `/health/ready` returned `{"status":"ready"}`. Verify `POST /api/eval/token` and authenticated MCP initialization/tool discovery over the public `/mcp` URL before sending that URL to any evaluator.
 
 The status simulator runs in the API process. Keep one Render instance; multiple instances would run independent in-process simulators and the current rate limits are also process-local.
 
 ## 3. Deploy the frontend to Vercel
 
 1. Import the repository into Vercel and set the project **Root Directory** to `frontend`.
-2. Add `TWIGGY_BACKEND_URL` as a server-side environment variable, set to the Render origin without a trailing slash. Do not prefix it with `NEXT_PUBLIC_`; the existing catch-all API route uses it server-side and forwards `/api/*` requests, cookies, and streaming responses.
-3. Deploy, then verify login, profile, chat streaming, and cart requests in the browser. The same-origin proxy avoids exposing a separate browser API origin. Independently verify MCP using the direct Render `/mcp` origin.
+2. Add `TWIGGY_BACKEND_URL` as a server-side environment variable, set to `https://twiggy-genie-api-lbz8.onrender.com` without a trailing slash. Do not prefix it with `NEXT_PUBLIC_`; the existing catch-all API route uses it server-side and forwards `/api/*` requests, cookies, and streaming responses.
+3. The owner reports Vercel Ready at `https://twiggy-genie-rose-omega.vercel.app`. Verify login, profile, chat streaming, and cart requests in the browser. The same-origin proxy avoids exposing a separate browser API origin. Independently verify MCP using the direct Render `/mcp` origin.
 
 ## Genie model and privacy decision
 
@@ -81,3 +81,9 @@ The owner reran the synthetic two-call probe with a fresh scoped token; both sea
 - Browser login and same-origin streaming proxy work from the Vercel origin.
 - Supabase data persists across Render sleep/restart and a new deployment.
 - Genie uses the explicitly approved Workers AI path; the API token stays in Render and is absent from the frontend bundle and repository.
+
+## Browser issue and source remediation
+
+The owner-provided Vercel screenshot shows a chat request reaching the backend/MCP but failing: the model supplied `vegetarian` instead of the exact MCP diet enum `veg`, and a later search failed because the account profile city `Ayodhya` has no seeded restaurant coordinates. This confirms the request path is reachable but does not establish a successful search or complete streaming behaviour.
+
+Source remediation is now in the working tree: profile cities are validated against seeded restaurant cities; signup uses the six catalogue cities; and Genie normalizes clear diet aliases before calling the unchanged MCP contract. Deploy the updated source to both services, then create a new account with a supported delivery city such as Bengaluru and retry a restaurant search. Existing profile data is not automatically rewritten. No application tests were run for this remediation.
