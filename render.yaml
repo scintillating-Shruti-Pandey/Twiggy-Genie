@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.lock.txt
+    startCommand: python -m alembic upgrade head && python -m uvicorn twiggy_genie.main:app --app-dir app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health/ready
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: OAUTH_ISSUER
+        sync: false
+      - key: MCP_RESOURCE_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"

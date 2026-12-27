@@ -16,6 +16,10 @@ The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight r
 
 See [Architecture](ARCHITECTURE.md), [API and MCP draft](API_SPECIFICATION.md), [Requirements](REQUIREMENTS.md), and [Dataset analysis](DATASET_ANALYSIS.md).
 
+## Deployment
+
+The owner selected Vercel Hobby + Render Free + Supabase Free. The route is prepared but has not been deployed. See [Deployment](DEPLOYMENT.md) for account setup, safe database seeding, environment variables, limitations, and acceptance checks. Hosted Genie inference remains pending an explicit decision about processing real conversations with a cloud model.
+
 ## Local backend setup
 
 Python 3.11+ is required by the MCP SDK. The current development machine has Python 3.12.4.

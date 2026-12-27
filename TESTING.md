@@ -173,3 +173,7 @@ Passed checks:
 One initial combined harness attempt tried to mix dishes from two restaurants and stopped on the expected cart-restaurant refusal. The high-value and concurrency cases were rerun with isolated carts and passed. No product defect was observed in that first refusal.
 
 M5 did not cover ambiguous natural-language requests, contextual changes, or model-level prompt-injection resistance. M7 now has one passing context-free ambiguity case, one contextual search/menu case, and one passing R023 prompt-injection case. Broader ambiguity, cart-edit context, and model-safety coverage remain outstanding. One concurrent replay pair passed; broader concurrency stress remains outstanding.
+
+## Deployment configuration static check
+
+Date: 2026-12-27. Parsed the new root `render.yaml` with the already-installed PyYAML package from `.venv`; YAML parsing succeeded and the resulting configuration contains one Render web service rooted at `backend` with `/health/ready` as its health check. `git diff --check` passed. No provider deployment, network request to a provider, hosted database operation, or application test suite was run. See `DEPLOYMENT.md` for the unverified deployment acceptance checks.
