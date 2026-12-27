@@ -51,6 +51,7 @@ Milestone 7 chat endpoints are implemented: `POST /api/chat/stream` accepts `{ "
 | `POST /api/orders/preview` | Revalidate cart and create an exact ten-minute user/cart-bound preview confirmation. ETA is restaurant travel time plus the longest dish prep time. |
 | `POST /api/order-confirmations/{confirmation_id}/high-value` | Create/refresh a separate five-minute confirmation for totals above INR 2,000. |
 | `POST /api/orders` | Place only a current one-use preview; requires the second confirmation above INR 2,000. Stores immutable order item/price/address/ETA snapshots, consumes confirmations, and clears the cart atomically. |
+| `GET /api/orders?limit=10` | List the authenticated user's newest orders (1–50). Returns only order ID, status, restaurant, total, ETA, and creation time; no delivery address is included. |
 | `GET /api/orders/{order_id}` / `POST /api/orders/{order_id}/cancel` | Track or cancel an authenticated user's order. Cancellation is allowed only in `PLACED` and `ACCEPTED`. |
 
 `max_total` in restaurant search is a ceiling on each candidate dish's unit price; if omitted, the profile's default budget is used as that candidate ceiling. The order preview reports the actual cart total. Search ETA is calculated per eligible dish as preparation time plus travel time. Travel uses Haversine distance, an assumed 25 km/h, and ceiling to whole minutes. A default address with coordinates is used; absent coordinates use that profile city's seeded restaurant-coordinate centroid. This is a deterministic estimate, not live traffic.

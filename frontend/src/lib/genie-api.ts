@@ -60,6 +60,15 @@ export type Order = {
   eta_minutes: number;
 };
 
+export type OrderHistoryItem = {
+  id: string;
+  status: Order["status"];
+  restaurant_name: string;
+  total: string | number;
+  eta_minutes: number;
+  created_at: string;
+};
+
 export type ToolActivity = {
   name: string;
   status: "running" | "complete" | "error";

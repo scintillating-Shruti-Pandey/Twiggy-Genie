@@ -10,6 +10,7 @@ import {
   displayError,
   formatRupees,
   Order,
+  OrderHistoryItem,
   Preview,
   ToolActivity,
   User,
@@ -50,6 +51,7 @@ export function GenieWorkspace() {
   const [pendingPreview, setPendingPreview] = useState<Preview | null>(null);
   const [requiresSecondConfirmation, setRequiresSecondConfirmation] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
+  const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
   const [draft, setDraft] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [authEmail, setAuthEmail] = useState("");
@@ -74,6 +76,12 @@ export function GenieWorkspace() {
     return currentCart;
   }, []);
 
+  const refreshOrderHistory = useCallback(async () => {
+    const history = await api<OrderHistoryItem[]>("/api/orders?limit=10");
+    setOrderHistory(history);
+    return history;
+  }, []);
+
   const restoreConversation = useCallback(async (id: string) => {
     try {
       const snapshot = await api<ConversationSnapshot>(`/api/chat/${id}`);
@@ -95,6 +103,7 @@ export function GenieWorkspace() {
         if (!active) return;
         setUser(currentUser);
         await refreshCart();
+        await refreshOrderHistory();
         const savedConversation = window.sessionStorage.getItem("twiggy-conversation-id");
         if (savedConversation) await restoreConversation(savedConversation);
       } catch (error) {
@@ -109,7 +118,7 @@ export function GenieWorkspace() {
     return () => {
       active = false;
     };
-  }, [refreshCart, restoreConversation]);
+  }, [refreshCart, refreshOrderHistory, restoreConversation]);
 
   useEffect(() => {
     const target = messageList.current;
@@ -147,12 +156,14 @@ export function GenieWorkspace() {
             };
       const result = await api<{ user: User }>(path, { method: "POST", body: JSON.stringify(payload) });
       setUser(result.user);
+      setOrderHistory([]);
       setMessages([]);
       setConversationId(null);
       setPendingPreview(null);
       setRequiresSecondConfirmation(false);
       window.sessionStorage.removeItem("twiggy-conversation-id");
       await refreshCart();
+      await refreshOrderHistory();
     } catch (error) {
       setNotice(displayError(error));
     } finally {
@@ -172,6 +183,7 @@ export function GenieWorkspace() {
       setPendingPreview(null);
       setRequiresSecondConfirmation(false);
       setOrder(null);
+      setOrderHistory([]);
       window.sessionStorage.removeItem("twiggy-conversation-id");
     } catch (error) {
       setNotice(displayError(error));
@@ -347,6 +359,7 @@ export function GenieWorkspace() {
         setPendingPreview(null);
         setRequiresSecondConfirmation(false);
         await refreshCart();
+        await refreshOrderHistory();
       }
     } catch (error) {
       setNotice(displayError(error));
@@ -364,9 +377,24 @@ export function GenieWorkspace() {
     if (!order) return;
     try {
       setOrder(await api<Order>(`/api/orders/${order.id}`));
+      await refreshOrderHistory();
       setStreamAnnouncement("Order status refreshed.");
     } catch (error) {
       setNotice(displayError(error));
+    }
+  }
+
+  async function openOrder(orderId: string) {
+    setBusy(true);
+    setNotice("");
+    try {
+      setOrder(await api<Order>(`/api/orders/${orderId}`));
+      await refreshOrderHistory();
+      setShowMobileCart(true);
+    } catch (error) {
+      setNotice(displayError(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -375,6 +403,7 @@ export function GenieWorkspace() {
     setBusy(true);
     try {
       setOrder(await api<Order>(`/api/orders/${order.id}/cancel`, { method: "POST", body: "{}" }));
+      await refreshOrderHistory();
       setStreamAnnouncement("Order cancellation status updated.");
     } catch (error) {
       setNotice(displayError(error));
@@ -678,7 +707,7 @@ export function GenieWorkspace() {
 
           {order && (
             <section className="order-panel" aria-labelledby="order-title">
-              <p className="eyebrow">Order placed</p>
+              <p className="eyebrow">Order status</p>
               <h3 id="order-title">{order.restaurant_name}</h3>
               <p className="order-status">{order.status.replaceAll("_", " ")}</p>
               <p className="order-eta">Estimated delivery · {order.eta_minutes} min</p>
@@ -690,6 +719,28 @@ export function GenieWorkspace() {
               </div>
             </section>
           )}
+
+          <section className="order-history" aria-labelledby="order-history-title">
+            <h3 id="order-history-title">Your orders</h3>
+            {orderHistory.length === 0 ? (
+              <p className="order-history-empty">Orders you place will appear here.</p>
+            ) : (
+              <ul className="order-history-list">
+                {orderHistory.map((item) => (
+                  <li className="order-history-item" key={item.id}>
+                    <div className="order-history-copy">
+                      <strong>{item.restaurant_name}</strong>
+                      <span>{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</span>
+                      <span>{item.status.replaceAll("_", " ")} · {formatRupees(item.total)}</span>
+                    </div>
+                    <button className="text-button" disabled={busy} onClick={() => void openOrder(item.id)} type="button">
+                      Track
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
           <p className="cart-footnote">Prices and restrictions are checked by Twiggy before confirmation.</p>
         </aside>

@@ -129,6 +129,15 @@ class OrderView(BaseModel):
     status_history: list[OrderStatusEvent]
 
 
+class OrderHistoryItem(BaseModel):
+    id: UUID
+    status: Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]
+    restaurant_name: str
+    total: Decimal
+    eta_minutes: int
+    created_at: datetime
+
+
 class PlaceOrderInput(BaseModel):
     confirmation_id: str = Field(min_length=40, max_length=128)
     high_value_confirmation_id: str | None = Field(default=None, min_length=40, max_length=128)

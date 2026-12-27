@@ -209,3 +209,8 @@ If an exact menu item is ineligible under the authenticated Jain profile, Genie 
 ## Root cause: cart item primary key (owner-provided Render log)
 
 The full log says `psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "cart_items_pkey"` and `Key (cart_id)=(...) already exists`, while inserting a second dish row with the same cart ID. Migration `0001_initial` defined `PRIMARY KEY (cart_id)` and separately `UNIQUE (cart_id,dish_id)`, so the primary key incorrectly limited each cart to one item. The source fix changes the ORM primary key to `(cart_id,dish_id)` and adds Alembic `0004_cart_items_composite_pk` to update the deployed DB without deleting rows. Application tests and hosted migration have not been run yet. After deployment, verify two different dish rows in one same-restaurant cart and repeated addition of the same dish increments quantity.
+# Order history UI/API follow-up (2026-12-27)
+
+- Added an authenticated newest-first order summary route, bounded to 1–50 records and excluding delivery address data.
+- Genie loads the latest 10 orders on session restore and after placement/cancellation. Each Track action fetches the full owner-scoped order through `GET /api/orders/{order_id}`.
+- No tests or build checks were run for this change.

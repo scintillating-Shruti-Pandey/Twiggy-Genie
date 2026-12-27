@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from . import commerce
 from . import orders
-from .commerce_schemas import HighValueConfirmationResponse, OrderPreview, OrderView, PlaceOrderInput
+from .commerce_schemas import HighValueConfirmationResponse, OrderHistoryItem, OrderPreview, OrderView, PlaceOrderInput
 from .db import get_db_session
 from .models import User
 from .security import get_current_user
@@ -51,6 +51,15 @@ def place_order(
         return orders.place_order(db, user, payload.confirmation_id, payload.high_value_confirmation_id)
     except commerce.CommerceError as exc:
         _raise_http(exc)
+
+
+@router.get("/orders", response_model=list[OrderHistoryItem])
+def list_orders(
+    limit: int = Query(default=10, ge=1, le=50),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+):
+    return orders.list_orders(db, user, limit=limit)
 
 
 @router.get("/orders/{order_id}", response_model=OrderView)

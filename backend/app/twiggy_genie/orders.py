@@ -354,6 +354,27 @@ def track_order(db: Session, user: User, order_id: UUID) -> dict:
     return _order_result(db, order)
 
 
+def list_orders(db: Session, user: User, *, limit: int = 10) -> list[dict]:
+    """Return a small, newest-first history for the authenticated owner."""
+    rows = db.scalars(
+        select(Order)
+        .where(Order.user_id == user.id)
+        .order_by(Order.created_at.desc(), Order.id.desc())
+        .limit(limit)
+    )
+    return [
+        {
+            "id": order.id,
+            "status": order.status,
+            "restaurant_name": order.restaurant_name,
+            "total": order.total,
+            "eta_minutes": order.eta_minutes,
+            "created_at": order.created_at,
+        }
+        for order in rows
+    ]
+
+
 def cancel_order(db: Session, user: User, order_id: UUID) -> dict:
     try:
         order = db.scalar(select(Order).where(Order.id == order_id, Order.user_id == user.id).with_for_update())
