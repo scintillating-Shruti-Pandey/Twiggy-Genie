@@ -159,6 +159,27 @@ def _order_candidates(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return candidates
 
 
+def _explicit_price_limit(user_text: str) -> float | None:
+    match = re.search(
+        r"\b(?:under|below|less than|at most|up to|within)\s*(?:₹|rs\.?\s*)?(\d+(?:\.\d+)?)",
+        user_text.casefold(),
+    )
+    return float(match.group(1)) if match else None
+
+
+def _requested_search_cuisine(user_text: str) -> str | None:
+    tokens = set(re.findall(r"[a-z]+", user_text.casefold()))
+    for terms, cuisine in (
+        ({"biryani"}, "Biryani"),
+        ({"dessert", "desserts", "sweet", "sweets"}, "Desserts"),
+        ({"chinese"}, "Chinese"),
+        ({"seafood"}, "Seafood"),
+    ):
+        if tokens & terms:
+            return cuisine
+    return None
+
+
 def _select_order_candidate(user_text: str, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
     candidates = _order_candidates(messages)
     if not candidates:
@@ -176,9 +197,8 @@ def _select_order_candidate(user_text: str, messages: list[dict[str, Any]]) -> d
         else:
             return None
 
-    price_match = re.search(r"\b(?:under|below|less than|at most)\s*(?:₹|rs\.?\s*)?(\d+(?:\.\d+)?)", normalized)
-    if price_match:
-        ceiling = float(price_match.group(1))
+    ceiling = _explicit_price_limit(user_text)
+    if ceiling is not None:
         candidates = [item for item in candidates if item["price"] is not None and float(item["price"]) <= ceiling]
     eta_match = re.search(r"\b(?:arrives?|delivered?)\s+in\s+(\d+)\s+minutes?", normalized)
     if eta_match:
@@ -632,16 +652,23 @@ async def run_agent_turn(
                         for message in messages[turn_start_index:]
                     )
                     if candidate is None and not has_preview and total_calls + 3 <= MAX_TOOL_CALLS:
+                        search_arguments: dict[str, Any] = {"limit": 50}
+                        requested_price_limit = _explicit_price_limit(user_text)
+                        if requested_price_limit is not None:
+                            search_arguments["max_total"] = requested_price_limit
+                        requested_cuisine = _requested_search_cuisine(user_text)
+                        if requested_cuisine is not None:
+                            search_arguments["cuisine"] = requested_cuisine
                         search_call = {
                             "id": "genie-order-search",
                             "type": "function",
-                            "function": {"name": "search_restaurants", "arguments": {}},
+                            "function": {"name": "search_restaurants", "arguments": search_arguments},
                         }
                         messages.append({"role": "assistant", "content": "", "tool_calls": [search_call]})
                         total_calls += 1
                         await emit("tool_started", {"name": "search_restaurants"})
                         try:
-                            result = await session.call_tool("search_restaurants", {})
+                            result = await session.call_tool("search_restaurants", search_arguments)
                             value = structured_result(result)
                             if getattr(result, "is_error", False):
                                 error_text = json.dumps(value, ensure_ascii=False, default=str)[:300]
@@ -743,6 +770,20 @@ async def run_agent_turn(
                     await emit("tool_finished", {"name": str(name or "unknown"), "error": "This operation is unavailable"})
                     messages.append({"role": "tool", "tool_name": str(name or "unknown"), "content": "This operation is unavailable."})
                     continue
+                if name == "search_restaurants":
+                    requested_cuisine = _requested_search_cuisine(user_text)
+                    if requested_cuisine is not None:
+                        arguments = dict(arguments)
+                        arguments["cuisine"] = requested_cuisine
+                    requested_price_limit = _explicit_price_limit(user_text)
+                    if requested_price_limit is not None:
+                        arguments = dict(arguments)
+                        model_price_limit = arguments.get("max_total")
+                        arguments["max_total"] = (
+                            min(float(model_price_limit), requested_price_limit)
+                            if model_price_limit is not None
+                            else requested_price_limit
+                        )
                 if name == "add_to_cart" and not _tool_item_matches_request(
                     user_text, arguments.get("dish_id"), messages
                 ):
