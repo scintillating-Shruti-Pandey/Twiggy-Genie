@@ -59,7 +59,7 @@ Python compilation and OpenAPI generation passed after the adapter setting; migr
 
 The approved Next.js 16/React 19/TypeScript/ESLint/npm scaffold is installed. The UI includes login/register, chat, streamed tool traces, cart quantity controls, saved preview state, normal/high-value confirmation, order status/cancellation, and a same-origin cookie/SSE proxy. Lint, build, and live proxy checks passed. Edge review covered sign-in and authenticated cart/workspace at desktop, tablet, and mobile widths; keyboard traversal covered authenticated navigation, suggestions, composer, cart controls, and mobile cart entry. Live preview/cart sync, populated cart editing, high-value second confirmation at desktop/mobile, normal placement/cancellation, and contextual in-stream tool-error rendering passed. Manual review followed Part 15/15A; no Design Slop Cop run is claimed. M8 is complete for the current frontend scope.
 
-## Milestone 9 — Evaluation (40 official intents run; remediation remains)
+## Milestone 9 — Evaluation (complete)
 
 Added `backend/scripts/evaluate_intents.py`, a zero-extra-dependency runner that creates a fresh evaluator profile for each official intent, streams the real Genie chat endpoint, inspects the saved conversation/cart/order state, records tool calls and latency, and removes each temporary account and its dependent data. It supports selected IDs and writes detailed JSON results when requested.
 
@@ -67,13 +67,19 @@ All 40 official cases ran against local Qwen3.5 4B and the live backend. The cor
 
 M9's harness, targeted remediation, and full-set recheck are complete. The sole remaining failure is a dataset/request mismatch in intent 34: Hyderabad has 194 eligible vegetarian dishes without tree nuts, but none is priced at INR 150 or below; the minimum is INR 184. Keep that failure visible unless the official source changes. The 39/40 result is a development measurement, not an externally awarded contest score.
 
-## Milestone 10 — Optional feature decision
+## Milestone 10 — Optional feature decision (deferred)
 
-Only after mandatory path is reliable, compare and select bonuses by score, time, and reliability.
+Do not spend implementation time on optional bonuses until the mandatory public MCP and Genie paths have a feasible deployment plan. Revisit bonus selection after deployment and external interoperability are verified.
 
-## Milestone 11 — Deployment and final verification
+## Milestone 11 — Deployment and final verification (research done; owner provider decision open)
 
-Deploy, configure secrets, verify database persistence, public HTTPS MCP, stream behaviour, external client usage, and operational health. Document actual deployment and limitations.
+The provider comparison in `DECISIONS.md` D9 found material trade-offs under the $0 ceiling: Render free PostgreSQL expires after 30 days; Supabase Free pauses after inactivity; Vercel Hobby has personal/non-commercial terms and a 300-second function ceiling; the configured Ollama service is local to the development PC. Gemini's unpaid tier is free but its data-use terms are incompatible with sending real user personal or sensitive details. Cloudflare Workers AI is a promising inference candidate (free daily allocation and a function-calling model with documented zero data retention), but no owner account, model behaviour, quota, or billing control has been verified. No complete host/database/model path has been selected.
+
+After the owner selects a viable provider/account path, configure secrets, deploy, and verify database persistence, public HTTPS MCP, streaming, external-client usage, Genie inference, and operational health. Document only observed results and limitations.
+
+### Final regression timing
+
+Run the complete available regression and official-intent evaluation after the chosen deployment configuration is ready and before declaring the public demo ready. Then repeat the deployment-critical smoke checks against the live endpoints after deployment. Record any environment-specific failures separately from agent/task failures. Current live deployment checks cannot run before a provider and public URLs exist.
 
 ## Milestone 12 — Walkthrough
 

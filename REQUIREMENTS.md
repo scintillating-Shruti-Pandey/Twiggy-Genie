@@ -47,10 +47,10 @@ This checklist is derived from `officialBrief.md` and `MASTER_PROJECT_INSTRUCTIO
 
 ## M6 — Evaluation (10)
 
-- [ ] Reproducible runner executes at least 25 actual official intents end to end, preferably all 40.
-- [ ] Reports task success, constraint violations, average tool calls, latency, and cost; retains failed cases and separates infrastructure failure from agent failure.
-- [ ] Method, model/provider settings, token/cost assumptions, and actual results are documented without hardcoded success or altered expectations.
-- [ ] Actual results are included in README after the runner is verified.
+- [x] Reproducible runner executes all 40 actual official intents end to end; the measured final set combines the corrected full run with seven targeted replacements for interrupted/expired-token cases.
+- [ ] Reports task success, observed policy-constraint violations, average tool calls, latency, and API cost, and retains failed cases; the runner still needs explicit infrastructure-vs-agent classification.
+- [x] Method, local Qwen3.5 4B/Ollama configuration, cost assumptions, and actual results are documented without hardcoded success or altered expectations. The actual outcome is 39/40 (97.5%); intent 34 has no catalogue match under its constraints.
+- [x] Actual results are included in README and detailed methodology/results are in `TESTING.md`.
 
 ## Engineering and presentation (10)
 
