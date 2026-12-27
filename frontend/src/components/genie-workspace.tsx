@@ -706,7 +706,7 @@ export function GenieWorkspace() {
             </section>
           )}
 
-          {order && (
+          {order && orderHistoryExpanded && (
             <section className="order-panel" aria-labelledby="order-title">
               <p className="eyebrow">Order status</p>
               <h3 id="order-title">{order.restaurant_name}</h3>

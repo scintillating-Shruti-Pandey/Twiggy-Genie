@@ -213,5 +213,5 @@ The full log says `psycopg.errors.UniqueViolation: duplicate key value violates 
 
 - Added an authenticated newest-first order summary route, bounded to 1–50 records and excluding delivery address data.
 - Genie loads the latest 10 orders on session restore and after placement/cancellation. Each Track action fetches the full owner-scoped order through `GET /api/orders/{order_id}`.
-- The order-history section has a Show/Hide toggle; history is expanded by default for a fresh page load.
+- The order-history section has a Show/Hide toggle that collapses both the selected order status details and history list; both are expanded by default for a fresh page load.
 - No tests or build checks were run for this change.
