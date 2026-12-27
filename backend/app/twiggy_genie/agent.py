@@ -93,6 +93,19 @@ def _latest_search_candidates(messages: list[dict[str, Any]]) -> list[dict[str, 
     return []
 
 
+def _restaurant_reference(user_text: str, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+    reference = re.sub(r"[^a-z0-9]+", " ", user_text.casefold()).strip()
+    if not reference or len(reference.split()) > 6:
+        return None
+    matches: dict[str, dict[str, Any]] = {}
+    for candidate in _latest_search_candidates(messages):
+        name = candidate["restaurant_name"].casefold()
+        normalized_name = re.sub(r"[^a-z0-9]+", " ", name).strip()
+        if reference in normalized_name or normalized_name in reference:
+            matches[candidate["restaurant_id"]] = candidate
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
 _ORDER_STOPWORDS = {
     "a", "an", "and", "anything", "are", "arrive", "arrives", "at", "before", "bring", "can", "deliver",
     "delivered", "delivery", "dish", "dishes", "for", "get", "good", "i", "in", "is", "it", "me", "my",
@@ -683,6 +696,40 @@ async def run_agent_turn(
             await emit("text_delta", {"text": clarification})
             messages.append({"role": "assistant", "content": clarification})
             return messages[-MAX_HISTORY_MESSAGES:]
+    restaurant = _restaurant_reference(user_text, messages) if has_commerce_context else None
+    if restaurant is not None:
+        call_id = f"genie-restaurant-followup-menu-{len(messages)}"
+        menu_arguments = {"restaurant_id": restaurant["restaurant_id"]}
+        messages.append({
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{
+                "id": call_id,
+                "type": "function",
+                "function": {"name": "get_menu", "arguments": menu_arguments},
+            }],
+        })
+        await emit("tool_started", {"name": "get_menu"})
+        try:
+            result = await session.call_tool("get_menu", menu_arguments)
+            value = structured_result(result)
+            if getattr(result, "is_error", False):
+                error_text = json.dumps(value, ensure_ascii=False, default=str)[:300]
+                await emit("tool_finished", {"name": "get_menu", "error": error_text})
+                tool_content = error_text
+                reply = "I couldn't load that restaurant's menu. Please choose another result or try again."
+            else:
+                await emit("tool_finished", {"name": "get_menu", "summary": _trace_summary(value)})
+                tool_content = json.dumps(_model_safe_result("get_menu", value), ensure_ascii=False, default=str)
+                reply = _grounded_tool_reply("get_menu", value)
+        except Exception:
+            tool_content = "The menu request could not be completed."
+            reply = "I couldn't load that restaurant's menu. Please try again."
+            await emit("tool_finished", {"name": "get_menu", "error": "The menu request could not be completed"})
+        messages.append({"role": "tool", "tool_name": "get_menu", "content": tool_content, "tool_call_id": call_id})
+        messages.append({"role": "assistant", "content": reply})
+        await emit("text_delta", {"text": reply})
+        return messages[-MAX_HISTORY_MESSAGES:]
     total_calls = 0
     last_tool_name: str | None = None
     last_tool_value: Any = None
