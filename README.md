@@ -33,12 +33,41 @@ $env:DATABASE_URL = $databaseUrlLine.Substring('DATABASE_URL='.Length)
 $env:OAUTH_ISSUER = 'http://127.0.0.1:8000'
 $env:MCP_RESOURCE_URL = 'http://127.0.0.1:8000/mcp'
 $env:COOKIE_SECURE = 'false'
+$env:GENIE_MODEL_PROVIDER = 'ollama'
 $env:OLLAMA_BASE_URL = 'http://127.0.0.1:11434'
 $env:OLLAMA_MODEL = 'qwen3.5:4b'
 & .\.venv\Scripts\python.exe -m uvicorn twiggy_genie.main:app --app-dir backend\app --reload
 ```
 
 Genie development requires the local Ollama service at `127.0.0.1:11434` and the configured model to be present (`ollama list`). The selected development path uses no paid API and keeps chat/profile details on the same machine. Qwen3.5 4B is the default model; its 3.3 GB model files are not part of the Python dependency lock. Set `OLLAMA_MODEL=llama3.2:3b` to use the smaller model instead.
+
+### Optional Cloudflare Workers AI prototype
+
+The experimental provider is opt-in. Ollama remains the default, and the backend never silently falls back between providers. The prototype pins model calls to `@cf/google/gemma-4-26b-a4b-it`, sends `store: false`, and includes no account or user identifier in model requests. Use synthetic data for the initial probe only.
+
+Cloudflare currently documents 10,000 free Neurons per day on the Workers Free plan; requests above that free allocation fail there. The Paid plan can bill above the free allocation. Keep the account on Workers Free and do not enable paid billing or prepaid AI credits for this $0 prototype. Check usage in the Cloudflare dashboard. [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+
+Create a Cloudflare API token scoped to the relevant account with only the `Workers AI - Read` and `Workers AI - Edit` permissions, then obtain the account ID. Cloudflare lists both permissions for its REST setup. [REST API setup](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Do not paste the token into the repo, chat, or command history. In the PowerShell session used to run the app, enter the account ID and load the token through a masked prompt:
+
+```powershell
+$env:GENIE_MODEL_PROVIDER = 'cloudflare-workers-ai'
+$env:CLOUDFLARE_ACCOUNT_ID = Read-Host 'Cloudflare account ID'
+$secureToken = Read-Host 'Cloudflare Workers AI API token' -AsSecureString
+$tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+try {
+    $env:CLOUDFLARE_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenPointer)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
+}
+```
+
+Before using the provider in Genie, run the two synthetic model-only probes from the repository root:
+
+```powershell
+& .\.venv\Scripts\python.exe backend\scripts\probe_cloudflare_model.py
+```
+
+The probe makes two real Workers AI requests with fictional restaurant IDs and tool schemas, invokes no commerce tools, and reports the selected tool calls and latency. Do not run the official 40-intent suite against Cloudflare until the two-call probe, quota usage, and no-billing account configuration have been reviewed. To return to local inference in the same shell, set `$env:GENIE_MODEL_PROVIDER = 'ollama'`.
 
 These settings are for local loopback development only. For deployment, set the issuer and resource to their exact public HTTPS URLs and set `COOKIE_SECURE=true`. The MCP transport restricts Host and Origin headers to the configured resource URL. No additional package installation is needed for the MCP server; the existing environment has the locked MCP SDK 2.4.1.
 

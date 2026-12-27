@@ -17,7 +17,15 @@ from sqlalchemy.orm import Session
 
 from .models import OAuthAccessToken, User
 from .security import MCP_SCOPE, hash_secret, new_secret, utc_now
-from .settings import mcp_resource_url, ollama_base_url, ollama_model
+from .settings import (
+    cloudflare_account_id,
+    cloudflare_api_token,
+    cloudflare_model,
+    genie_model_provider,
+    mcp_resource_url,
+    ollama_base_url,
+    ollama_model,
+)
 
 INTERNAL_CLIENT_ID = "twiggy-genie-internal"
 INTERNAL_TOKEN_SECONDS = 300
@@ -439,6 +447,115 @@ async def _ollama_turn(client: AsyncClient, messages: list[dict[str, Any]], tool
     return response_message
 
 
+def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert internal transcript entries to OpenAI-compatible chat messages."""
+    converted: list[dict[str, Any]] = []
+    for message in messages:
+        row: dict[str, Any] = {
+            key: value
+            for key, value in message.items()
+            if key in {"role", "content", "tool_call_id", "name"}
+        }
+        if message.get("role") == "tool":
+            row["name"] = message.get("tool_name", "twiggy_tool")
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            calls = []
+            for call in message["tool_calls"]:
+                function = call.get("function") or {}
+                arguments = function.get("arguments") or {}
+                if not isinstance(arguments, str):
+                    arguments = json.dumps(arguments, ensure_ascii=False, separators=(",", ":"))
+                calls.append(
+                    {
+                        "id": call.get("id", "genie-call"),
+                        "type": "function",
+                        "function": {"name": function.get("name", ""), "arguments": arguments},
+                    }
+                )
+            row["tool_calls"] = calls
+        converted.append(row)
+    return converted
+
+
+async def _cloudflare_turn(client: AsyncClient, messages: list[dict[str, Any]], tools: list[dict[str, Any]]):
+    """Call the pinned Workers AI model and assemble streamed OpenAI tool calls."""
+    account_id = cloudflare_account_id()
+    response_message: dict[str, Any] = {"role": "assistant", "content": "", "tool_calls": []}
+    assembled_calls: dict[int, dict[str, Any]] = {}
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions"
+    request_body = {
+        "model": cloudflare_model(),
+        "messages": _openai_messages(messages),
+        "tools": tools,
+        "tool_choice": "auto",
+        "parallel_tool_calls": False,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        "store": False,
+        "max_completion_tokens": 1024,
+    }
+    async with client.stream(
+        "POST",
+        url,
+        headers={"Authorization": f"Bearer {cloudflare_api_token()}", "Content-Type": "application/json"},
+        json=request_body,
+    ) as response:
+        response.raise_for_status()
+        async for line in response.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if not data or data == "[DONE]":
+                continue
+            try:
+                chunk = json.loads(data)
+            except json.JSONDecodeError as exc:
+                raise RuntimeError("Cloudflare Workers AI returned malformed streaming data") from exc
+            if chunk.get("error"):
+                raise RuntimeError("Cloudflare Workers AI request failed")
+            for choice in chunk.get("choices") or []:
+                delta = choice.get("delta") or {}
+                response_message["content"] += delta.get("content") or ""
+                for call_delta in delta.get("tool_calls") or []:
+                    index = call_delta.get("index", 0)
+                    call = assembled_calls.setdefault(
+                        index,
+                        {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                    )
+                    if call_delta.get("id"):
+                        call["id"] = call_delta["id"]
+                    function_delta = call_delta.get("function") or {}
+                    if function_delta.get("name"):
+                        call["function"]["name"] += function_delta["name"]
+                    if function_delta.get("arguments"):
+                        call["function"]["arguments"] += function_delta["arguments"]
+    for index in sorted(assembled_calls):
+        call = assembled_calls[index]
+        try:
+            arguments = json.loads(call["function"]["arguments"] or "{}")
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Cloudflare Workers AI returned malformed tool arguments") from exc
+        if not isinstance(arguments, dict) or not call["function"]["name"]:
+            raise RuntimeError("Cloudflare Workers AI returned an invalid tool call")
+        call["function"]["arguments"] = arguments
+        if not call["id"]:
+            call["id"] = f"cloudflare-tool-{index}"
+        response_message["tool_calls"].append(call)
+    if not response_message["tool_calls"]:
+        response_message.pop("tool_calls")
+    return response_message
+
+
+async def _model_turn(client: AsyncClient, messages: list[dict[str, Any]], tools: list[dict[str, Any]]):
+    """Dispatch only to the explicitly configured provider; never silently fall back."""
+    provider = genie_model_provider()
+    if provider == "ollama":
+        return await _ollama_turn(client, messages, tools)
+    if provider == "cloudflare-workers-ai":
+        return await _cloudflare_turn(client, messages, tools)
+    raise RuntimeError("Configured model provider is unavailable")
+
+
 async def run_agent_turn(
     session: ClientSession,
     history: list[dict[str, Any]],
@@ -475,7 +592,7 @@ async def run_agent_turn(
     async with AsyncClient(timeout=Timeout(30.0, read=300.0)) as client:
         for _round in range(MAX_TOOL_ROUNDS + 1):
             provider_messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}, *messages]
-            assistant = await _ollama_turn(client, provider_messages, tools)
+            assistant = await _model_turn(client, provider_messages, tools)
             tool_calls = assistant.get("tool_calls") or []
             if not tool_calls:
                 assistant_appended = False

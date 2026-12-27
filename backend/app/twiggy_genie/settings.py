@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from urllib.parse import urlsplit
 
 
@@ -58,3 +59,32 @@ def ollama_model() -> str:
     if not value or len(value) > 120:
         raise RuntimeError("OLLAMA_MODEL must name a configured local model")
     return value
+
+
+def genie_model_provider() -> str:
+    """Select one explicit model provider; never fall back between providers."""
+    value = os.getenv("GENIE_MODEL_PROVIDER", "ollama").strip().lower()
+    if value not in {"ollama", "cloudflare-workers-ai"}:
+        raise RuntimeError("GENIE_MODEL_PROVIDER must be ollama or cloudflare-workers-ai")
+    return value
+
+
+def cloudflare_account_id() -> str:
+    """Return a validated Cloudflare account ID without exposing credentials."""
+    value = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", value):
+        raise RuntimeError("CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account ID")
+    return value
+
+
+def cloudflare_api_token() -> str:
+    """Return the Workers AI API token only to the server-side provider adapter."""
+    value = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    if not value or len(value) > 512 or any(char.isspace() for char in value):
+        raise RuntimeError("CLOUDFLARE_API_TOKEN must be set to a valid API token")
+    return value
+
+
+def cloudflare_model() -> str:
+    """Pin the prototype to its reviewed function-calling model."""
+    return "@cf/google/gemma-4-26b-a4b-it"

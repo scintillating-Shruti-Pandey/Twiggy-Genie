@@ -1,5 +1,13 @@
 # Verification Record
 
+## Cloudflare Workers AI synthetic prototype
+
+Date: 2026-12-27. The owner approved a synthetic-data-only Cloudflare Workers AI prototype. Added an opt-in server-side provider adapter pinned to `@cf/google/gemma-4-26b-a4b-it`; Ollama remains the default and there is no automatic provider fallback. Requests set `store:false`. Added `backend/scripts/probe_cloudflare_model.py`, which sends two synthetic prompts to the model and does not invoke commerce tools.
+
+`compileall` passed for the edited adapter, settings, and probe script. A local `httpx2.MockTransport` exercise passed for the documented SSE format, including tool arguments split across stream chunks; it also verified the configured model, `store:false`, and that the authorization header is used without printing the token. The first mock fixture used malformed JSON text and failed before the fixture was corrected; the corrected mock passed.
+
+No live Cloudflare call has been made: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` were absent from the process environment. Before running the two-call probe, the owner must set those values locally and verify the account is on Workers Free with no paid overage enabled. No package was installed. This prototype does not establish model quality, deployed privacy configuration, quota usage, billing behaviour, or production readiness.
+
 ## Milestone 3 authentication/profile checks
 
 Date: 2026-12-25. Checks were run against the local FastAPI app and PostgreSQL database using an ephemeral loopback Uvicorn process and Python's standard-library HTTP client. No testing dependency was installed and no test file was added. Temporary test accounts, OAuth clients, tokens, and related rows were removed after the checks.
