@@ -71,15 +71,15 @@ M9's current fresh full-set run passed 35/40 (87.5%) on local Ollama with zero o
 
 Do not spend implementation time on optional bonuses until the mandatory public MCP and Genie paths have a feasible deployment plan. Revisit bonus selection after deployment and external interoperability are verified.
 
-## Milestone 11 — Deployment and final verification (research done; owner provider decision open)
+## Milestone 11 — Deployment and final verification (route and hosted inference approved; deployment pending)
 
-The provider comparison in `DECISIONS.md` D9 found material trade-offs under the $0 ceiling: Render free web services sleep and free PostgreSQL expires after 30 days; Supabase Free pauses after inactivity; Vercel Hobby has personal/non-commercial terms and a 300-second function ceiling; the configured Ollama service is local to the development PC. Gemini's unpaid tier is free but its data-use terms are incompatible with sending real user personal or sensitive details. The owner approved a two-request synthetic-only Cloudflare Workers AI prototype, implemented as an opt-in adapter while Ollama remains the default. Its two-call synthetic tool-selection probe passed. Three owner-run five-intent Cloudflare tests confirmed that intent 5 safely refuses the unavailable Pune Paneer Biryani without changing the cart. Cloudflare costs remain unmeasured. The latest full 40-intent Ollama regression passed 35/40 with zero policy violations; five requested outcomes have no eligible catalogue match. Named-dish matching, Biryani search, and explicit price limits were verified. The account's no-overage setting and a complete host/database/model path are unverified.
+The owner selected Vercel Hobby + Render Free + Supabase Free and approved sending real hosted Genie conversations/profile details to Cloudflare Workers AI. The Render Blueprint selects the pinned Gemma 4 26B function-calling model. Keep the account on Workers Free: the 10,000 Neurons/day allocation fails closed when exhausted, while Workers Paid can bill above it. The API token and account ID are dashboard-only settings. No provider service, cloud database, or hosted inference request has yet been created/performed. See `DEPLOYMENT.md` for deployment order and current limits. Render cold starts, Supabase pausing, Vercel terms, and model quota remain material constraints.
 
-After the owner selects a viable provider/account path, configure secrets, deploy, and verify database persistence, public HTTPS MCP, streaming, external-client usage, Genie inference, and operational health. Document only observed results and limitations.
+Next, create provider services and credentials in their dashboards, seed Supabase from the local dataset, then verify database persistence, public HTTPS MCP, streaming, external-client usage, Genie inference, and operational health. Before live chat, run the synthetic probe followed by a bounded evaluation subset and inspect current quota. Document only observed results and limitations.
 
 ### Final regression timing
 
-Run the complete available regression and official-intent evaluation after the chosen deployment configuration is ready and before declaring the public demo ready. Then repeat the deployment-critical smoke checks against the live endpoints after deployment. Record any environment-specific failures separately from agent/task failures. Current live deployment checks cannot run before a provider and public URLs exist.
+Run the complete available regression and official-intent evaluation after the deployment configuration is ready and before declaring the public demo ready. Check Workers Free quota before any Cloudflare evaluation run. Then repeat deployment-critical smoke checks against live endpoints. Record infrastructure failures separately from agent/task failures. No live deployment checks can run until services and public URLs exist.
 
 ## Milestone 12 — Walkthrough
 

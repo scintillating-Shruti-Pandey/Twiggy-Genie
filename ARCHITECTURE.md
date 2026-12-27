@@ -1,6 +1,6 @@
 # Twiggy Genie Architecture
 
-**Status:** The owner-approved stack, authenticated MCP endpoint/eight core tools, bounded Genie backend, and responsive Next.js chat/cart UI are implemented for local development. The Streamable HTTP transport passed an official Python SDK client check. Public hosting and the hosted Genie model path are undecided and unverified.
+**Status:** The owner-approved stack, authenticated MCP endpoint/eight core tools, bounded Genie backend, and responsive Next.js chat/cart UI are implemented for local development. The Streamable HTTP transport passed an official Python SDK client check. Hosting route B and Cloudflare Workers AI for hosted Genie are owner-approved and documented, but no public deployment or hosted model request has been verified.
 
 ## Goals and boundaries
 
@@ -23,12 +23,12 @@ flowchart LR
   Policy --> DB[(PostgreSQL)]
   DB --> Seed[Reproducible dataset ingestion]
   Policy --> Sim[Order status simulator]
-  Agent --> Model[Loopback Ollama tool-calling model]
+  Agent --> Model[Configured tool-calling model<br/>local Ollama or hosted Workers AI]
 ```
 
 The Agent → MCP → App loop is intentionally protocol-level: Genie uses a real MCP client against the same `/mcp` tool interface external clients use. Internal deployment can route through a private listener; it must not call hidden service shortcuts. The browser never receives an LLM provider secret or direct authority to change orders. The Next.js UI calls same-origin `/api/*` Route Handlers; the catch-all route forwards session cookies and response streams to FastAPI without exposing the backend host in browser code.
 
-The default model adapter is local Ollama on loopback, configured with `OLLAMA_BASE_URL` and `OLLAMA_MODEL`; Qwen3.5 4B is the configured default, and the adapter sends `think:false`. An opt-in Cloudflare Workers AI adapter is available for the owner-approved synthetic-only prototype. It uses the OpenAI-compatible streaming endpoint, pins the model to `@cf/google/gemma-4-26b-a4b-it`, converts streamed function-call deltas into the same internal tool-call shape, and sets `store:false`. It does not run commerce tools itself and has no automatic fallback to Ollama. The Cloudflare path has not yet been exercised because no API token/account ID was configured in the process environment. A $0 Gemini free-tier option was not selected because Google's unpaid-service terms permit submitted prompts and responses to be used for product improvement and human review. Qwen emitted the expected structured search-tool call in synthetic checks (about 67 seconds normally and 96 seconds with `think:false`); this is not a benchmark, and the second run was slower. `llama3.2:3b` remains installed, but its first free-form response invented catalogue data. The agent suppresses model-authored claims after a tool call and formats commerce replies from structured MCP results. Live checks passed for a search followed by a contextual menu request, a context-free ambiguity clarification, an R023 catalogue-injection case that left address/cart unchanged, and a model-driven preview that emitted `preview_ready` without placement. Backend normal/high-value confirmation endpoints and the frontend confirmation UX also passed local checks. Public deployment cannot currently reach the local Ollama service; provider research and unresolved trade-offs are recorded in `DECISIONS.md` D9.
+The local development default is Ollama on loopback, configured with `OLLAMA_BASE_URL` and `OLLAMA_MODEL`; Qwen3.5 4B is the configured default and the adapter sends `think:false`. The owner approved Cloudflare Workers AI for real hosted Genie conversations and profile details. The Render Blueprint selects that adapter and pins `@cf/google/gemma-4-26b-a4b-it`. It uses Cloudflare's OpenAI-compatible streaming endpoint, converts streamed function-call deltas into the same internal tool-call shape, and sends `store:false`. The model does not run commerce tools itself, and provider errors do not trigger an automatic Ollama fallback. Keep Cloudflare on Workers Free: its documented 10,000 Neurons/day allowance fails closed at quota, while the Paid plan can bill for usage over the allowance. The model is documented as supporting function calling and zero data retention. No new live Cloudflare request or hosted deployment has yet been performed. A $0 Gemini free-tier option was not selected because Google's unpaid-service terms permit submitted prompts and responses to be used for product improvement and human review. Local Qwen synthetic checks emitted the expected structured search-tool call, and a live two-turn backend chat check passed. `llama3.2:3b` remains installed, but its first free-form response invented catalogue data. The agent suppresses model-authored claims after a tool call and formats commerce replies from structured MCP results. Live checks passed for contextual menu lookup, a context-free ambiguity clarification, an R023 catalogue-injection case that left address/cart unchanged, and a model-driven preview without placement. Backend confirmation endpoints and the frontend confirmation UX also passed local checks. See `DECISIONS.md` D9 and `DEPLOYMENT.md` for hosting status and trade-offs.
 
 ## Responsibilities
 
@@ -122,10 +122,10 @@ The detailed draft is in `API_SPECIFICATION.md`. HTTP routes include the exact e
 - Use a lock/version check and transaction for one-use confirmation to prevent replay and races.
 - Keep DNS-rebinding/Host validation enabled for MCP; the transport allowlist is built from the configured MCP resource URL and its origin.
 
-## Deployment topology (proposal)
+## Deployment topology (selected; not deployed)
 
-Start with container-portable services: one application container, one frontend container or static/node host, and managed PostgreSQL. Use HTTPS at the public edge, persistent database storage, environment-based secrets, health checks, structured logs, migrations, and reproducible seed ingestion. Keep `/mcp` publicly reachable at the documented HTTPS URL. Select an actual provider only after checking its current free-tier limits, persistent connections, streaming/proxy buffering, database durability, and public MCP behaviour. No hosting vendor is approved yet.
+Use Vercel Hobby for the Next.js frontend, Render Free for the FastAPI/MCP backend, and Supabase Free for PostgreSQL. Render receives the Cloudflare account ID and API token through dashboard-only environment values. The Render start command applies migrations before serving the app, and `/health/ready` checks database connectivity. The database is seeded from the owner's ignored local dataset. The frontend's same-origin proxy forwards API requests and streams to Render. This route is prepared in `render.yaml` and `DEPLOYMENT.md`, but public MCP, streaming, database persistence, and hosted inference remain unverified.
 
 ## Known open design questions
 
-See `DECISIONS.md` for owner decisions. Provider and deployment remain open. MCP OAuth interoperability must be verified before it is claimed.
+See `DECISIONS.md` for owner decisions. MCP OAuth interoperability and all deployed behaviour must be verified before they are claimed.

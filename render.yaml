@@ -16,3 +16,9 @@ services:
         sync: false
       - key: COOKIE_SECURE
         value: "true"
+      - key: GENIE_MODEL_PROVIDER
+        value: cloudflare-workers-ai
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
