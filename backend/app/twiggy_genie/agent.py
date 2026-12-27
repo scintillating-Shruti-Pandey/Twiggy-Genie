@@ -746,6 +746,45 @@ def _openai_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return converted
 
 
+def _append_tool_argument_delta(existing: str, incoming: str) -> str:
+    """Assemble either incremental or cumulative streamed argument fragments."""
+    if not existing:
+        return incoming
+    if not incoming:
+        return existing
+    if incoming.startswith(existing):
+        return incoming
+    try:
+        existing_value = json.loads(existing)
+        incoming_value = json.loads(incoming)
+    except json.JSONDecodeError:
+        existing_value = incoming_value = None
+    if existing_value is not None and incoming_value == existing_value:
+        return existing
+    return existing + incoming
+
+
+def _parse_streamed_tool_arguments(raw: str) -> dict[str, Any]:
+    """Parse one JSON object, accepting only an identical duplicated object suffix."""
+    decoder = json.JSONDecoder()
+    source = raw.lstrip()
+    try:
+        value, end = decoder.raw_decode(source)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Cloudflare Workers AI returned malformed tool arguments") from exc
+    remainder = source[end:].strip()
+    if remainder:
+        try:
+            duplicate, duplicate_end = decoder.raw_decode(remainder)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Cloudflare Workers AI returned malformed tool arguments") from exc
+        if duplicate != value or remainder[duplicate_end:].strip():
+            raise RuntimeError("Cloudflare Workers AI returned conflicting tool arguments")
+    if not isinstance(value, dict):
+        raise RuntimeError("Cloudflare Workers AI returned invalid tool arguments")
+    return value
+
+
 async def _cloudflare_turn(client: AsyncClient, messages: list[dict[str, Any]], tools: list[dict[str, Any]]):
     """Call the pinned Workers AI model and assemble streamed OpenAI tool calls."""
     account_id = cloudflare_account_id()
@@ -797,13 +836,12 @@ async def _cloudflare_turn(client: AsyncClient, messages: list[dict[str, Any]], 
                     if function_delta.get("name"):
                         call["function"]["name"] += function_delta["name"]
                     if function_delta.get("arguments"):
-                        call["function"]["arguments"] += function_delta["arguments"]
+                        call["function"]["arguments"] = _append_tool_argument_delta(
+                            call["function"]["arguments"], function_delta["arguments"]
+                        )
     for index in sorted(assembled_calls):
         call = assembled_calls[index]
-        try:
-            arguments = json.loads(call["function"]["arguments"] or "{}")
-        except json.JSONDecodeError as exc:
-            raise RuntimeError("Cloudflare Workers AI returned malformed tool arguments") from exc
+        arguments = _parse_streamed_tool_arguments(call["function"]["arguments"] or "{}")
         if not isinstance(arguments, dict) or not call["function"]["name"]:
             raise RuntimeError("Cloudflare Workers AI returned an invalid tool call")
         call["function"]["arguments"] = arguments
