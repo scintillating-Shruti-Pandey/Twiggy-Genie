@@ -65,7 +65,7 @@ export function GenieWorkspace() {
   const [streamAnnouncement, setStreamAnnouncement] = useState("");
   const [cartBusy, setCartBusy] = useState<string | null>(null);
   const [showMobileCart, setShowMobileCart] = useState(false);
-  const endOfMessages = useRef<HTMLDivElement>(null);
+  const messageList = useRef<HTMLDivElement>(null);
 
   const refreshCart = useCallback(async () => {
     const currentCart = await api<Cart>("/api/cart");
@@ -111,11 +111,10 @@ export function GenieWorkspace() {
   }, [refreshCart, restoreConversation]);
 
   useEffect(() => {
-    const target = endOfMessages.current;
+    const target = messageList.current;
     if (!target) return;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ block: "end", behavior: reducedMotion ? "auto" : "smooth" });
-  }, [messages]);
+    target.scrollTop = target.scrollHeight;
+  }, [messages.length]);
 
   function updateMessage(id: string, update: (message: ChatMessage) => ChatMessage) {
     setMessages((current) => current.map((message) => (message.id === id ? update(message) : message)));
@@ -551,7 +550,7 @@ export function GenieWorkspace() {
               </div>
             </div>
           ) : (
-            <div className="message-list" aria-label="Conversation">
+            <div className="message-list" aria-label="Conversation" ref={messageList}>
               {messages.map((message) => (
                 <article className={`message message-${message.role}`} key={message.id}>
                   <p className="message-role">{message.role === "user" ? "You" : "Genie"}</p>
@@ -571,7 +570,6 @@ export function GenieWorkspace() {
                   )}
                 </article>
               ))}
-              <div ref={endOfMessages} />
             </div>
           )}
 
