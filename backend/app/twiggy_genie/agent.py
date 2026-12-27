@@ -706,7 +706,19 @@ async def run_agent_turn(
                                 await emit("tool_finished", {"name": name, "error": last_tool_error})
                                 messages.append({"role": "tool", "tool_name": name, "content": last_tool_error, "tool_call_id": synthetic["id"]})
                                 break
-                if last_tool_name is not None:
+                named_dish_unavailable = bool(
+                    _requested_item_tokens(user_text)
+                    and candidate is None
+                    and not has_preview
+                    and _order_candidates(messages)
+                    and last_tool_error is None
+                )
+                if named_dish_unavailable:
+                    assistant["content"] = (
+                        "I couldn't find that exact dish among the available menu options, so I haven't added or previewed anything. "
+                        "Would you like me to show alternatives?"
+                    )
+                elif last_tool_name is not None:
                     assistant["content"] = _grounded_tool_reply(last_tool_name, last_tool_value, last_tool_error)
                 elif _is_commerce_request(user_text, has_commerce_context):
                     assistant["content"] = "I couldn't verify that against Twiggy's tools this turn. Please try again."
