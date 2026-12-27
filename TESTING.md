@@ -215,3 +215,12 @@ The full log says `psycopg.errors.UniqueViolation: duplicate key value violates 
 - Genie loads the latest 10 orders on session restore and after placement/cancellation. Each Track action fetches the full owner-scoped order through `GET /api/orders/{order_id}`.
 - The order-history section has a Show/Hide toggle that collapses both the selected order status details and history list; both are expanded by default for a fresh page load.
 - No tests or build checks were run for this change.
+
+## Comprehensive verification pass and Tiffin Darbar stale-menu regression (2026-12-27)
+
+- Backend `compileall` passed. OpenAPI generation passed with 29 paths and included `GET /api/orders`.
+- Frontend `npm run lint` and `npm run build` passed before the latest backend-only stale-menu correction.
+- Live local order-history route checks passed: authenticated list response, unauthenticated 401, `limit=51` validation rejection, and temporary-account cleanup. The test account had no orders.
+- Reproduced the Tiffin Darbar issue with an earlier Tadka Express `get_menu` result followed by a newer restaurant search. The resolver previously consulted an old menu. It now uses only the latest catalogue result and selects the Rasmalai candidate from the newer Tiffin Darbar search. The targeted pure-helper regression passed. A full model-driven multi-turn request has not passed yet.
+- Started the official 40-intent local Ollama evaluation. It created its first temporary account but emitted no case result after several minutes; Ollama had no active model process. The run was interrupted before any order was placed, and the lone temporary account was removed. This run is blocked and has no valid success-rate result.
+- Historical full evaluation recorded above remains 35/40 (87.5%) with zero observed policy violations. It predates this latest correction and does not establish hidden-test, external MCP-client, or hosted deployment compliance.

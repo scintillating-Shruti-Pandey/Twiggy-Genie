@@ -128,27 +128,57 @@ def _menu_add_request(user_text: str, messages: list[dict[str, Any]]) -> tuple[s
     }
     if not requested_tokens:
         return None
-    for message in reversed(messages):
-        if message.get("role") != "tool" or message.get("tool_name") != "get_menu":
-            continue
-        try:
-            menu = json.loads(message.get("content", "null"))
-        except (json.JSONDecodeError, TypeError):
-            return None
-        if not isinstance(menu, dict) or not isinstance(menu.get("dishes"), list):
-            return None
-        candidates = []
-        for dish in menu["dishes"]:
-            if not isinstance(dish, dict) or not dish.get("id"):
+    latest_catalogue_result = next(
+        (
+            message for message in reversed(messages)
+            if message.get("role") == "tool"
+            and message.get("tool_name") in {"search_restaurants", "get_menu"}
+        ),
+        None,
+    )
+    if latest_catalogue_result is None:
+        return None
+    try:
+        catalogue = json.loads(latest_catalogue_result.get("content", "null"))
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+    restaurant_dishes: list[tuple[dict[str, Any], str | None, str | None]] = []
+    if latest_catalogue_result.get("tool_name") == "search_restaurants" and isinstance(catalogue, list):
+        for restaurant in catalogue:
+            if not isinstance(restaurant, dict) or not isinstance(restaurant.get("matching_dishes"), list):
                 continue
-            name_tokens = {
-                "biryani" if token == "biryanis" else token
-                for token in re.findall(r"[a-z]+", str(dish.get("name", "")).casefold())
-            }
-            if requested_tokens.issubset(name_tokens):
-                candidates.append(dish)
-        return requested, candidates
-    return None
+            restaurant_dishes.extend(
+                (dish, restaurant.get("id"), restaurant.get("name"))
+                for dish in restaurant["matching_dishes"]
+                if isinstance(dish, dict)
+            )
+    elif latest_catalogue_result.get("tool_name") == "get_menu" and isinstance(catalogue, dict):
+        if not isinstance(catalogue.get("dishes"), list):
+            return requested, []
+        restaurant_dishes = [
+            (dish, catalogue.get("id"), catalogue.get("name"))
+            for dish in catalogue["dishes"]
+            if isinstance(dish, dict)
+        ]
+    else:
+        return requested, []
+
+    candidates = []
+    for dish, restaurant_id, restaurant_name in restaurant_dishes:
+        if not dish.get("id"):
+            continue
+        name_tokens = {
+            "biryani" if token == "biryanis" else token
+            for token in re.findall(r"[a-z]+", str(dish.get("name", "")).casefold())
+        }
+        if requested_tokens.issubset(name_tokens):
+            candidates.append({
+                **dish,
+                "_restaurant_id": restaurant_id,
+                "_restaurant_name": restaurant_name,
+            })
+    return requested, candidates
 
 
 def _is_preview_request(user_text: str) -> bool:
@@ -831,6 +861,20 @@ async def run_agent_turn(
             )
             await emit("text_delta", {"text": reason})
             messages.append({"role": "assistant", "content": reason})
+            return messages[-MAX_HISTORY_MESSAGES:]
+        restaurant_names = {
+            str(dish.get("_restaurant_name"))
+            for dish in eligible
+            if dish.get("_restaurant_id")
+        }
+        if len(restaurant_names) > 1:
+            clarification = (
+                "I found that dish at more than one restaurant: "
+                + "; ".join(sorted(restaurant_names))
+                + ". Which restaurant should I use?"
+            )
+            await emit("text_delta", {"text": clarification})
+            messages.append({"role": "assistant", "content": clarification})
             return messages[-MAX_HISTORY_MESSAGES:]
         variants: dict[tuple[str, str], dict[str, Any]] = {}
         for dish in eligible:
