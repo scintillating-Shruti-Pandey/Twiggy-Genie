@@ -2,11 +2,13 @@
 
 ## Cloudflare Workers AI synthetic prototype
 
-Date: 2026-12-27. The owner approved a synthetic-data-only Cloudflare Workers AI prototype. Added an opt-in server-side provider adapter pinned to `@cf/google/gemma-4-26b-a4b-it`; Ollama remains the default and there is no automatic provider fallback. Requests set `store:false`. Added `backend/scripts/probe_cloudflare_model.py`, which sends two synthetic prompts to the model and does not invoke commerce tools.
+Date: 2026-12-27. The owner approved Cloudflare Workers AI for hosted Genie conversations/profile details. Added an opt-in server-side provider adapter pinned to `@cf/google/gemma-4-26b-a4b-it`; Ollama remains the local default and there is no automatic provider fallback. Requests set `store:false`. Added `backend/scripts/probe_cloudflare_model.py`, which sends two synthetic prompts to the model and does not invoke commerce tools.
 
 `compileall` passed for the edited adapter, settings, and probe script. A local `httpx2.MockTransport` exercise passed for the documented SSE format, including tool arguments split across stream chunks; it also verified the configured model, `store:false`, and that the authorization header is used without printing the token. The first mock fixture used malformed JSON text and failed before the fixture was corrected; the corrected mock passed.
 
 The live two-request synthetic probe then passed. `search_restaurants` was selected with `{city: Bengaluru, diet: veg}` in 3.491 seconds; `get_menu` was selected with `{restaurant_id: R-SYNTH-001}` in 4.048 seconds. These calls used the pinned model and made no commerce-tool invocations. The output confirms basic streamed function-call selection and argument parsing only. After the probe, the owner shared a Cloudflare dashboard screenshot showing 10.96/10,000 Neurons used today. This confirms the displayed daily allocation and low usage, but the screenshot did not show the plan name or billing controls; the owner believes no payment method is attached. No full-agent or official-intent run has yet been made against Cloudflare. No package was installed. The probe does not establish overall model quality, deployment privacy configuration, or production readiness.
+
+The owner later created a fresh scoped token and reran the synthetic probe. Both cases passed again: restaurant search selected `{city: Bengaluru, diet: veg}` in 5.021 seconds, and menu lookup selected `{restaurant_id: R-SYNTH-001}` in 3.698 seconds. The probe made no commerce-tool calls. The Cloudflare account plan and remaining quota were not included in this output; verify those in the dashboard before a bounded official-intent run. This remains a two-case tool-selection smoke check, not an agent-quality benchmark.
 
 ## Milestone 3 authentication/profile checks
 
@@ -177,3 +179,7 @@ M5 did not cover ambiguous natural-language requests, contextual changes, or mod
 ## Deployment configuration static check
 
 Date: 2026-12-27. Parsed the new root `render.yaml` with the already-installed PyYAML package from `.venv`; YAML parsing succeeded and the resulting configuration contains one Render web service rooted at `backend` with `/health/ready` as its health check. `git diff --check` passed. No provider deployment, network request to a provider, hosted database operation, or application test suite was run. See `DEPLOYMENT.md` for the unverified deployment acceptance checks.
+
+## Supabase hosted database setup (owner-run)
+
+Date: 2026-12-27. The owner ran the Alembic migrations against the new Supabase PostgreSQL database; migrations `0001_initial`, `0002_price_band`, and `0003_genie_agent` completed. The owner then ran `backend/scripts/seed_database.py`, which reported **120 restaurants, 3,000 dishes, and 3,133 dish-allergen rows**. No connection string or credential is recorded here. Render/Vercel deployment and application checks against this database remain pending.

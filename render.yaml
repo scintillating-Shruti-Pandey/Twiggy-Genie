@@ -10,10 +10,6 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: OAUTH_ISSUER
-        sync: false
-      - key: MCP_RESOURCE_URL
-        sync: false
       - key: COOKIE_SECURE
         value: "true"
       - key: GENIE_MODEL_PROVIDER

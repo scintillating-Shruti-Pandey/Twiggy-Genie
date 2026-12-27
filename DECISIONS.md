@@ -100,7 +100,7 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 
 ## D9 — Deployment
 
-- **Status:** Hosting route selected by owner on 2026-12-27; deployment preparation is in progress. No provider project or public endpoint has been created.
+- **Status:** Hosting route selected by owner on 2026-12-27; deployment preparation is in progress. The Supabase project exists and is seeded; Render/Vercel deployment and public endpoints remain pending.
 - **Constraint:** The owner has set a $0 budget and confirmed a Cloudflare account is available. The account ID and API token were entered into a local PowerShell process for the two synthetic probes; no credential was added to project files. The account's billing-plan status, public URL, and current deployment credential remain unverified. The owner has approved real-conversation inference on 2026-12-27.
 - **Selected route:** Vercel Hobby for the Next.js frontend, Render Free for the FastAPI/MCP backend, Supabase Free for PostgreSQL, and Cloudflare Workers AI on Workers Free for hosted inference. The owner confirmed Vercel Hobby is acceptable and approved sending real Genie conversations/profile details to Workers AI on 2026-12-27.
 - **Architecture:** Vercel's same-origin API proxy targets the Render origin; Render connects to Supabase. The Render Blueprint is `render.yaml`; preparation and limitations are in `DEPLOYMENT.md`.

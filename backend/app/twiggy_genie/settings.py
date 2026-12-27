@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 def oauth_issuer() -> str:
     """Canonical issuer URL, without a trailing slash."""
-    value = os.getenv("OAUTH_ISSUER", "http://127.0.0.1:8000").rstrip("/")
+    default = os.getenv("RENDER_EXTERNAL_URL", "http://127.0.0.1:8000")
+    value = os.getenv("OAUTH_ISSUER", default).rstrip("/")
     parts = urlsplit(value)
     if parts.scheme not in {"http", "https"} or not parts.netloc or parts.query or parts.fragment:
         raise RuntimeError("OAUTH_ISSUER must be an absolute HTTP(S) URL without query or fragment")

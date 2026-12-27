@@ -2,7 +2,7 @@
 
 ## Selected route
 
-The selected $0 hosting route is Vercel Hobby for the Next.js frontend, Render Free for the FastAPI/MCP service, and Supabase Free for PostgreSQL, with Cloudflare Workers AI on Workers Free for hosted Genie inference. The owner confirmed this contest project is acceptable for Vercel Hobby use and approved sending real Genie conversations/profile details to Cloudflare. This configuration is prepared but not deployed or verified against hosted accounts. Free tiers can pause, sleep, impose quotas, or change their terms and limits. See the links under [Current limitations](#current-limitations).
+The selected $0 hosting route is Vercel Hobby for the Next.js frontend, Render Free for the FastAPI/MCP service, and Supabase Free for PostgreSQL, with Cloudflare Workers AI on Workers Free for hosted Genie inference. The owner confirmed this contest project is acceptable for Vercel Hobby use and approved sending real Genie conversations/profile details to Cloudflare. Supabase has been provisioned, migrated, and seeded with 120 restaurants, 3,000 dishes, and 3,133 dish-allergen rows. Render and Vercel are not deployed or verified. Free tiers can pause, sleep, impose quotas, or change their terms and limits. See the links under [Current limitations](#current-limitations).
 
 The project owner creates the accounts and services. Never put database passwords, OAuth secrets, or model tokens in Git or chat. Enter secrets in the corresponding provider dashboard.
 
@@ -10,14 +10,28 @@ The project owner creates the accounts and services. Never put database password
 
 1. Create a Supabase Free project and keep its database password private.
 2. In the Supabase dashboard's **Connect** panel, copy a PostgreSQL connection string. Prefer a direct connection for the long-running Render service if its network supports IPv6; otherwise use the **Session pooler** string. Do not use the transaction pooler for this service without validating SQLAlchemy/Alembic compatibility. Supabase documents the connection modes and their network constraints in [Connect to Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres).
-3. Use the connection string only in a local PowerShell process environment. Its SQLAlchemy URL must use the `postgresql+psycopg://` scheme. Do not save it to a tracked file or paste it into a command that will enter shell history.
-4. From the repository root, run the existing migrations and seed script against that database. This uses the repository's already-installed Python environment and local ignored dataset files:
+3. Choose the **Session pooler** connection string unless you know the Render service can reach Supabase's IPv6 direct endpoint. Replace `[YOUR-DATABASE-PASSWORD]` with the new password, percent-encoding any reserved characters in the password, then convert the prefix from `postgresql://` to `postgresql+psycopg://` for the project's driver. Keep the URL only in a local PowerShell process environment; do not save it to a tracked file or paste it into a command that enters shell history. Supabase documents the reserved-character rule in its [connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
+4. From the repository root, run the existing migrations and seed script against that database. The secure prompt masks the URL while you type. This uses the repository's existing Python environment and local ignored dataset files:
 
    ```powershell
-   $env:DATABASE_URL = Read-Host 'Supabase PostgreSQL URL (postgresql+psycopg://...)'
-   & .\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head
-   & .\.venv\Scripts\python.exe backend\scripts\seed_database.py
-   Remove-Item Env:DATABASE_URL
+   $secureDbUrl = Read-Host 'Supabase PostgreSQL URL (postgresql+psycopg://...)' -AsSecureString
+   $dbUrlPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureDbUrl)
+   try {
+       $env:DATABASE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($dbUrlPointer)
+       Push-Location backend
+       try {
+           & ..\.venv\Scripts\python.exe -m alembic upgrade head
+           if ($LASTEXITCODE -ne 0) { throw 'Database migration failed; stop here and inspect the error.' }
+       } finally {
+           Pop-Location
+       }
+       & .\.venv\Scripts\python.exe backend\scripts\seed_database.py
+       if ($LASTEXITCODE -ne 0) { throw 'Dataset seeding failed; inspect the error before deploying.' }
+   } finally {
+       if ($dbUrlPointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($dbUrlPointer) }
+       Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+       Remove-Variable secureDbUrl, dbUrlPointer -ErrorAction SilentlyContinue
+   }
    ```
 
    The script defaults to `data/local/dataset/twiggy_genie_v1`, which is intentionally not committed. It upserts the catalogue and checks imported row counts. It does not delete existing restaurants or dishes that are absent from a later source file. Verify the command's reported counts against the local dataset review. Do not expose the database URL in terminal screenshots or logs.
@@ -27,10 +41,9 @@ The project owner creates the accounts and services. Never put database password
 1. In Render, create a Blueprint from this repository and select the root `render.yaml`.
 2. Before the first deployment, fill in the prompted environment variables in Render's dashboard:
    - `DATABASE_URL`: the same Supabase URL used for seeding, with the `postgresql+psycopg://` scheme.
-   - `OAUTH_ISSUER`: the final public HTTPS origin of this Render service, with no trailing slash, for example `https://<service>.onrender.com`.
-   - `MCP_RESOURCE_URL`: that exact origin plus `/mcp`.
    - `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID.
    - `CLOUDFLARE_API_TOKEN`: a server-side API token scoped to Workers AI. Create it in Cloudflare and enter it only in the Render dashboard. Never put it in Git, a frontend variable, or chat.
+   The app derives `OAUTH_ISSUER` and `MCP_RESOURCE_URL` from Render's `RENDER_EXTERNAL_URL` automatically. If you later attach a custom domain, set `OAUTH_ISSUER` to its HTTPS origin and `MCP_RESOURCE_URL` to that origin plus `/mcp` in Render's dashboard.
 3. Render Free does not support a pre-deploy command. The start command therefore runs Alembic migrations before Uvicorn on each start. The migration command must succeed before the service starts.
 4. Once deployed, check `https://<service>.onrender.com/health/ready` and expect `{"status":"ready"}`. Then verify `POST /api/eval/token` and authenticated MCP initialization/tool discovery over the public `/mcp` URL before sending that URL to any evaluator.
 
@@ -48,7 +61,7 @@ The hosted backend cannot reach the development computer's Ollama service. The o
 
 Keep the Cloudflare account on **Workers Free** and do not enable Workers Paid or prepaid AI Gateway credits. Cloudflare currently provides 10,000 Neurons/day at no charge on Free; when the daily allowance is exhausted, requests fail until it resets. The Paid plan can bill over the free allowance. Check usage in the dashboard. [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [quota errors](https://developers.cloudflare.com/workers-ai/platform/errors/).
 
-Before deploying real user traffic, rerun the existing synthetic two-call probe after creating a fresh scoped token, then exercise a small approved intent subset with fictional/evaluator accounts. Review tool traces, latency, quota usage, and account plan. Do not run the full 40-intent suite against Workers AI without checking the current Neuron balance; that suite previously used much more model latency locally and could consume the daily free allowance.
+The owner reran the synthetic two-call probe with a fresh scoped token; both search and menu tool-selection cases passed. Before opening real user traffic, verify the account is still on Workers Free and check the current Neuron quota, then exercise a small intent subset with fictional/evaluator accounts. Review tool traces, latency, quota usage, and account plan. Do not run the full 40-intent suite against Workers AI without checking the current Neuron balance; it could consume the daily free allowance.
 
 ## Current limitations
 
