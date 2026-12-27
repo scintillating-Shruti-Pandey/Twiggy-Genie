@@ -1,6 +1,6 @@
 # Genie Frontend Design System
 
-**Status:** Design system for Milestone 8, based on the approved Next.js/TypeScript stack. The frontend scaffold and initial workspace are implemented; rendered responsive review remains in progress.
+**Status:** Design system for Milestone 8, based on the approved Next.js/TypeScript stack. The frontend scaffold and workspace are implemented. Desktop, tablet, mobile, keyboard, cart, preview, high-value confirmation, placement, cancellation, and contextual MCP tool-error flows received manual review. No Design Slop Cop run is claimed.
 
 ## Product direction
 

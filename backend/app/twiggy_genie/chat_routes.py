@@ -17,7 +17,7 @@ from . import commerce, orders
 from .agent import MAX_HISTORY_MESSAGES, open_user_mcp_session, run_agent_turn, structured_result
 from .agent_schemas import ChatTurnInput
 from .db import get_db_session, make_engine
-from .models import GenieConversation, User
+from .models import GenieConversation, User, UserAllergen
 from .rate_limit import allow_attempt
 from .security import get_current_user, utc_now
 
@@ -112,6 +112,9 @@ def stream_chat(
     conversation, request_id, history = _claim_turn(db, user, payload)
     conversation_id = conversation.id
     user_id = user.id
+    blocked_allergens = frozenset(
+        db.scalars(select(UserAllergen.allergen).where(UserAllergen.user_id == user.id)).all()
+    )
 
     async def stream():
         queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
@@ -131,7 +134,14 @@ def stream_chat(
         async def produce() -> None:
             try:
                 async with open_user_mcp_session(user) as mcp_session:
-                    messages = await run_agent_turn(mcp_session, history, payload.message, emit, on_preview)
+                    messages = await run_agent_turn(
+                        mcp_session,
+                        history,
+                        payload.message,
+                        emit,
+                        on_preview,
+                        blocked_allergens=blocked_allergens,
+                    )
                 await asyncio.to_thread(_finish_turn, conversation_id, user_id, request_id, messages, pending_preview)
                 await queue.put(("done", {"conversation_id": str(conversation_id)}))
             except asyncio.CancelledError:

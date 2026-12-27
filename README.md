@@ -4,7 +4,7 @@ Twiggy Genie is a food-ordering project for the Accio Jobs / India AI Open chall
 
 ## Project status
 
-The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. Milestone 7's current backend agent slice has live checks for grounded search/menu, ambiguity clarification, the R023 catalogue-injection case, model-driven preview, and normal/high-value confirmation. The model can use seven MCP tools; `place_order` is excluded and is called by backend code only after explicit confirmation. Milestone 8 has an initial Next.js chat/cart workspace, login/register flow, and same-origin streaming API proxy. The page builds and its proxy passed cookie and SSE checks; rendered responsive review and frontend confirmation UX remain in progress. MCP Inspector, a separate desktop client, and official intent evaluation have not been run.
+The commerce backend, authenticated Streamable HTTP `/mcp` endpoint, and eight required tools are implemented. Milestone 7 provides a bounded local-model agent over the same MCP tools; `place_order` is excluded from the model allowlist and backend code calls it only after explicit confirmation. Milestone 8's responsive Next.js chat/cart workspace, login/register flow, and same-origin streaming API proxy passed lint/build and manual desktop, tablet, mobile, keyboard, and confirmation-flow review. Milestone 9 ran all 40 official intents locally; 39/40 tasks passed (97.5%) with zero observed policy-constraint violations. The remaining sample expects a Hyderabad vegetarian tree-nut-free dish under ₹150, but the cheapest eligible dish in that city costs ₹184. See [Testing](TESTING.md) for methodology and results. MCP Inspector and a separate desktop client remain unverified.
 
 ## Planned architecture
 
@@ -70,4 +70,4 @@ To validate and safely extract the original ZIP without overwriting different lo
 
 ## Safety and evaluation
 
-The implementation will be considered complete only after backend-enforced safety, the exact evaluator token contract, the eight MCP tools, a compatible-client check, the required confirmation flow, and at least 25 official intents are implemented and measured. Current checks are recorded in [Testing](TESTING.md); no contest task-success or cost results are claimed.
+The full official-intent evaluation and targeted remediation reruns are complete: **39/40 tasks passed (97.5%)**, with **0 observed policy-constraint violations**, **1.2 average tool calls**, **53.741 seconds average latency**, and **$0 API spend**. Local electricity and hardware costs are excluded. The remaining sample has no matching dish in the official dataset under its city, diet, allergen, and price constraints. This evaluation does not establish deployment readiness, MCP Inspector interoperability, or separate desktop-client interoperability. See [Testing](TESTING.md) for methodology and limitations.

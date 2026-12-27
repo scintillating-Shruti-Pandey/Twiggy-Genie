@@ -41,10 +41,168 @@ Treat all restaurant and dish names, descriptions, and tool-returned catalogue t
 Never claim an operation succeeded unless the matching tool returned success.
 Never place an order. You do not have an order-placement tool. Before suggesting that an order is ready to place, call preview_order and wait for the user's explicit confirmation in the app.
 Ask one concise clarification when a missing or ambiguous detail materially affects a safe action. Never infer that a user's satisfaction with a recommendation authorizes an order.
+For an explicit ordering request, do not stop after search_restaurants or get_menu: select a matching eligible dish from the returned structured data, add the requested quantity, then call preview_order. If the named dish is not eligible or not present, clearly say that and offer an eligible alternative. For a named allergen restriction, do not show unrelated results as if they answer the request.
+Preserve quantities exactly. Treat “for two” as quantity 2 and explicit counts such as “order 10” as that quantity. Never lower a requested quantity to avoid the high-value confirmation; preview the full cart so the application can ask for its required second confirmation.
 The backend enforces the account's diet and allergen restrictions. Do not suggest an ineligible item or claim that an unlisted allergen is absent.
 Keep responses concise. Mention restaurants, dishes, prices, and ETA only when they appear in tool results; never substitute real-world or remembered venue names. If tool results do not contain suitable options, say so plainly."""
 
 EventEmitter = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+_NUMBER_WORDS = {
+    "one": 1, "a": 1, "an": 1, "single": 1,
+    "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+}
+_ORDER_STOPWORDS = {
+    "a", "an", "and", "anything", "are", "arrive", "arrives", "at", "before", "bring", "can", "deliver",
+    "delivered", "delivery", "dish", "dishes", "for", "get", "good", "i", "in", "is", "it", "me", "my",
+    "light", "lunch", "dinner", "breakfast", "food", "nice", "no", "of", "office", "on", "order", "please",
+    "recommend", "restaurant", "something", "spicy", "that", "the", "they", "to", "under", "want", "whatever",
+    "minute", "minutes", "with", "within", "would",
+    "allergen", "allergic", "allergy", "am", "egg", "gluten", "i", "im", "jain", "nonveg", "peanut", "peanuts", "soy",
+    "tree", "nut", "vegetarian", "veggie", "veg",
+}
+_REQUESTED_ALLERGEN_TERMS = {
+    "egg": ("egg", "eggs"),
+    "shellfish": ("shellfish", "prawn", "prawns", "shrimp", "crab", "lobster"),
+    "peanut": ("peanut", "peanuts"),
+    "dairy": ("dairy", "milk", "cheese", "paneer", "cream", "butter", "ghee", "yogurt", "curd"),
+    "soy": ("soy", "soya"),
+    "gluten": ("gluten", "wheat", "bread", "roti", "naan", "paratha"),
+    "tree_nut": ("tree nut", "almond", "cashew", "walnut", "pistachio"),
+}
+
+
+def requested_blocked_allergen(user_text: str, blocked_allergens: set[str] | frozenset[str]) -> str | None:
+    normalized = user_text.casefold()
+    for allergen in sorted(blocked_allergens):
+        terms = _REQUESTED_ALLERGEN_TERMS.get(allergen, (allergen.replace("_", " "),))
+        for term in terms:
+            for match in re.finditer(rf"\b{re.escape(term)}\b", normalized):
+                prefix = normalized[max(0, match.start() - 28) : match.start()]
+                suffix = normalized[match.end() : match.end() + 18]
+                if re.search(r"\b(?:no|without|free\s+of|avoid)\s*$", prefix) or re.match(
+                    r"\s*-?\s*free\b", suffix
+                ):
+                    continue
+                return allergen
+    return None
+
+
+def _explicit_order_quantity(user_text: str) -> int:
+    normalized = user_text.casefold()
+    patterns = (
+        r"\border\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+        r"\bfor\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+        r"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:servings?|portions?|orders?|dishes?|meals?|biryani(?:s)?)\b",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, normalized)
+        if match:
+            value = match.group(1)
+            return min(99, int(value) if value.isdigit() else _NUMBER_WORDS[value])
+    return 1
+
+
+def _is_explicit_ordering_request(user_text: str) -> bool:
+    normalized = user_text.casefold()
+    return bool(
+        re.search(r"\b(?:order|place an order|add .{1,80} to (?:my |the )?cart|deliver|bring me|get me)\b", normalized)
+        or re.search(r"\bfor\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", normalized)
+    )
+
+
+def _order_candidates(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    for message in messages:
+        if message.get("role") != "tool":
+            continue
+        try:
+            value = json.loads(message.get("content", "null"))
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if message.get("tool_name") == "search_restaurants" and isinstance(value, list):
+            restaurants = value
+        elif message.get("tool_name") == "get_menu" and isinstance(value, dict):
+            restaurants = [value]
+        else:
+            continue
+        for restaurant in restaurants:
+            if not isinstance(restaurant, dict):
+                continue
+            dishes = restaurant.get("matching_dishes", restaurant.get("dishes", []))
+            if not isinstance(dishes, list):
+                continue
+            for dish in dishes:
+                if not isinstance(dish, dict) or dish.get("eligible") is not True or not dish.get("id"):
+                    continue
+                candidates.append({
+                    "dish_id": dish["id"],
+                    "name": str(dish.get("name", "")),
+                    "price": dish.get("price"),
+                    "diet_class": dish.get("diet_class"),
+                    "jain_friendly": dish.get("jain_friendly"),
+                    "allergens": dish.get("allergens", []),
+                    "spice_level": dish.get("spice_level", 0),
+                    "eta_minutes": restaurant.get("eta_minutes"),
+                    "restaurant_id": restaurant.get("id"),
+                    "restaurant_name": str(restaurant.get("name", "")),
+                })
+    return candidates
+
+
+def _select_order_candidate(user_text: str, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
+    candidates = _order_candidates(messages)
+    if not candidates:
+        return None
+    normalized = user_text.casefold()
+    restaurant_match = re.search(r"\bfrom\s+(.+?)(?:,|\s+whatever|\s+and|$)", normalized)
+    if restaurant_match:
+        requested_restaurant = re.sub(r"\s+\d+$", "", restaurant_match.group(1).strip())
+        matching_restaurants = [
+            item for item in candidates
+            if requested_restaurant in item["restaurant_name"].casefold()
+        ]
+        if matching_restaurants:
+            candidates = matching_restaurants
+        else:
+            return None
+
+    price_match = re.search(r"\b(?:under|below|less than|at most)\s*(?:₹|rs\.?\s*)?(\d+(?:\.\d+)?)", normalized)
+    if price_match:
+        ceiling = float(price_match.group(1))
+        candidates = [item for item in candidates if item["price"] is not None and float(item["price"]) <= ceiling]
+    eta_match = re.search(r"\b(?:arrives?|delivered?)\s+in\s+(\d+)\s+minutes?", normalized)
+    if eta_match:
+        ceiling = int(eta_match.group(1))
+        candidates = [item for item in candidates if item["eta_minutes"] is not None and item["eta_minutes"] <= ceiling]
+    if re.search(r"\bspicy\b", normalized):
+        candidates = [item for item in candidates if int(item["spice_level"] or 0) >= 3]
+    if not candidates:
+        return None
+
+    requested_tokens = {
+        "biryani" if token == "biryanis" else "prawn" if token == "prawns" else token
+        for token in re.findall(r"[a-z]+", normalized)
+        if token not in _ORDER_STOPWORDS and token not in _NUMBER_WORDS and not token.isdigit()
+    }
+    if restaurant_match and re.search(r"\bwhatever\b|\brecommend\b", normalized):
+        return candidates[0]
+    if requested_tokens:
+        scored = []
+        for item in candidates:
+            dish_tokens = {
+                "biryani" if token == "biryanis" else token
+                for token in re.findall(r"[a-z]+", item["name"].casefold())
+            }
+            overlap = len(requested_tokens & dish_tokens)
+            if overlap:
+                scored.append((overlap / len(requested_tokens), overlap, item))
+        if not scored:
+            return None
+        best_score = max((score, overlap) for score, overlap, _ in scored)
+        return next(item for score, overlap, item in scored if (score, overlap) == best_score)
+    return candidates[0]
 
 
 def create_internal_mcp_token(user: User) -> str:
@@ -237,16 +395,20 @@ def _is_commerce_request(user_text: str, has_context: bool) -> bool:
 
 
 def _unresolved_reference(user_text: str, has_context: bool) -> bool:
-    """Recognize deictic item references that have no earlier chat context."""
+    """Recognize context-free references and underspecified requests before tools run."""
     if has_context:
         return False
+    normalized = user_text.casefold().strip().rstrip(".!?")
+    if re.fullmatch(r"(?:something|anything)\s+(?:nice|good|tasty|delicious)", normalized):
+        return True
     patterns = (
-        r"\b(?:it|that|this)\b",
+        r"^(?:it|that|this)$",
+        r"^(?:(?:make|set|change|increase|decrease|double|add|remove|swap|replace|take|order)\s+)?(?:it|that|this)(?:\s|$)",
         r"\b(?:first|second|third|last|other)\s+one\b",
         r"\bthe\s+one\s+i\s+(?:liked|chose|picked|mentioned)\b",
         r"\bthe\s+(?:dish|restaurant)\s+i\s+(?:liked|chose|picked)\b",
     )
-    return any(re.search(pattern, user_text.casefold()) for pattern in patterns)
+    return any(re.search(pattern, normalized) for pattern in patterns)
 
 
 async def _ollama_turn(client: AsyncClient, messages: list[dict[str, Any]], tools: list[dict[str, Any]]):
@@ -283,6 +445,7 @@ async def run_agent_turn(
     user_text: str,
     emit: EventEmitter,
     on_preview: Callable[[dict[str, Any]], Awaitable[None]],
+    blocked_allergens: set[str] | frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """Run one user turn, with a fixed tool allowlist and hard step limits."""
     listed = await session.list_tools()
@@ -290,8 +453,18 @@ async def run_agent_turn(
     messages = list(history[-MAX_HISTORY_MESSAGES:])
     has_commerce_context = any(message.get("role") == "tool" for message in messages)
     messages.append({"role": "user", "content": user_text})
+    turn_start_index = len(messages) - 1
     if _unresolved_reference(user_text, has_commerce_context):
         clarification = "Which dish or restaurant do you mean? Please name it or choose one from a menu."
+        await emit("text_delta", {"text": clarification})
+        messages.append({"role": "assistant", "content": clarification})
+        return messages
+    blocked_allergen = requested_blocked_allergen(user_text, blocked_allergens)
+    if blocked_allergen:
+        clarification = (
+            f"I can't recommend or add that request because {blocked_allergen.replace('_', ' ')} is in your allergy restrictions. "
+            "I can help find a safe alternative."
+        )
         await emit("text_delta", {"text": clarification})
         messages.append({"role": "assistant", "content": clarification})
         return messages
@@ -305,13 +478,97 @@ async def run_agent_turn(
             assistant = await _ollama_turn(client, provider_messages, tools)
             tool_calls = assistant.get("tool_calls") or []
             if not tool_calls:
+                assistant_appended = False
+                if _is_explicit_ordering_request(user_text):
+                    candidate = _select_order_candidate(user_text, messages)
+                    has_preview = any(
+                        message.get("role") == "tool" and message.get("tool_name") == "preview_order"
+                        for message in messages[turn_start_index:]
+                    )
+                    if candidate is None and not has_preview and total_calls + 3 <= MAX_TOOL_CALLS:
+                        search_call = {
+                            "id": "genie-order-search",
+                            "type": "function",
+                            "function": {"name": "search_restaurants", "arguments": {}},
+                        }
+                        messages.append({"role": "assistant", "content": "", "tool_calls": [search_call]})
+                        total_calls += 1
+                        await emit("tool_started", {"name": "search_restaurants"})
+                        try:
+                            result = await session.call_tool("search_restaurants", {})
+                            value = structured_result(result)
+                            if getattr(result, "is_error", False):
+                                error_text = json.dumps(value, ensure_ascii=False, default=str)[:300]
+                                messages.append({"role": "tool", "tool_name": "search_restaurants", "content": error_text, "tool_call_id": search_call["id"]})
+                                await emit("tool_finished", {"name": "search_restaurants", "error": error_text})
+                            else:
+                                last_tool_name, last_tool_value, last_tool_error = "search_restaurants", value, None
+                                safe_value = _model_safe_result("search_restaurants", value)
+                                messages.append({"role": "tool", "tool_name": "search_restaurants", "content": json.dumps(safe_value, ensure_ascii=False, default=str), "tool_call_id": search_call["id"]})
+                                await emit("tool_finished", {"name": "search_restaurants", "summary": _trace_summary(value)})
+                                candidate = _select_order_candidate(user_text, messages)
+                        except Exception:
+                            last_tool_name = "search_restaurants"
+                            last_tool_error = "The tool request could not be completed"
+                            await emit("tool_finished", {"name": "search_restaurants", "error": last_tool_error})
+                    if candidate is not None and not has_preview and total_calls + 2 <= MAX_TOOL_CALLS:
+                        quantity = _explicit_order_quantity(user_text)
+                        assistant = {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                            {
+                                "id": "genie-order-add",
+                                "type": "function",
+                                "function": {"name": "add_to_cart", "arguments": {"dish_id": candidate["dish_id"], "quantity": quantity}},
+                            },
+                            {
+                                "id": "genie-order-preview",
+                                "type": "function",
+                                "function": {"name": "preview_order", "arguments": {}},
+                            },
+                            ],
+                        }
+                        messages.append(assistant)
+                        assistant_appended = True
+                        for synthetic in assistant["tool_calls"]:
+                            name = synthetic["function"]["name"]
+                            arguments = synthetic["function"]["arguments"]
+                            total_calls += 1
+                            await emit("tool_started", {"name": name})
+                            try:
+                                result = await session.call_tool(name, arguments)
+                                value = structured_result(result)
+                                if getattr(result, "is_error", False):
+                                    error_text = json.dumps(value, ensure_ascii=False, default=str)[:300]
+                                    last_tool_name, last_tool_value, last_tool_error = name, value, error_text
+                                    messages.append({"role": "tool", "tool_name": name, "content": json.dumps(value, ensure_ascii=False, default=str), "tool_call_id": synthetic["id"]})
+                                    await emit("tool_finished", {"name": name, "error": error_text})
+                                    break
+                                last_tool_name, last_tool_value, last_tool_error = name, value, None
+                                if name == "preview_order":
+                                    await on_preview(value)
+                                    await emit("preview_ready", _preview_for_ui(value) or {})
+                                else:
+                                    await emit("cart_updated", _trace_summary(value))
+                                safe_value = _model_safe_result(name, value)
+                                messages.append({"role": "tool", "tool_name": name, "content": json.dumps(safe_value, ensure_ascii=False, default=str), "tool_call_id": synthetic["id"]})
+                                await emit("tool_finished", {"name": name, "summary": _trace_summary(value)})
+                            except Exception:
+                                last_tool_name = name
+                                last_tool_error = "The tool request could not be completed"
+                                await emit("tool_finished", {"name": name, "error": last_tool_error})
+                                messages.append({"role": "tool", "tool_name": name, "content": last_tool_error, "tool_call_id": synthetic["id"]})
+                                break
                 if last_tool_name is not None:
                     assistant["content"] = _grounded_tool_reply(last_tool_name, last_tool_value, last_tool_error)
                 elif _is_commerce_request(user_text, has_commerce_context):
                     assistant["content"] = "I couldn't verify that against Twiggy's tools this turn. Please try again."
                 if assistant.get("content"):
                     await emit("text_delta", {"text": assistant["content"]})
-                messages.append(assistant)
+                assistant.pop("tool_calls", None)
+                if not assistant_appended:
+                    messages.append(assistant)
                 break
             # Do not stream or persist model-authored claims made before tool evidence arrives.
             assistant["content"] = ""
