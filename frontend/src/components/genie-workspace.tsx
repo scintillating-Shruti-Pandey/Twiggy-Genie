@@ -66,6 +66,7 @@ export function GenieWorkspace() {
   const [cartBusy, setCartBusy] = useState<string | null>(null);
   const [showMobileCart, setShowMobileCart] = useState(false);
   const messageList = useRef<HTMLDivElement>(null);
+  const sendInFlight = useRef(false);
 
   const refreshCart = useCallback(async () => {
     const currentCart = await api<Cart>("/api/cart");
@@ -181,7 +182,8 @@ export function GenieWorkspace() {
 
   async function sendMessage(value = draft) {
     const text = value.trim();
-    if (!text || busy || !user) return;
+    if (!text || sendInFlight.current || busy || !user) return;
+    sendInFlight.current = true;
     setDraft("");
     setNotice("");
     setPendingPreview(null);
@@ -300,6 +302,7 @@ export function GenieWorkspace() {
         }));
       }
     } finally {
+      sendInFlight.current = false;
       setBusy(false);
     }
   }
@@ -636,6 +639,17 @@ export function GenieWorkspace() {
               <span>Total</span>
               <strong>{formatRupees(cart.total)}</strong>
             </div>
+          )}
+
+          {cart.items.length > 0 && !pendingPreview && !order && (
+            <button
+              className="button button-primary review-button"
+              disabled={busy}
+              onClick={() => void sendMessage("Preview my order")}
+              type="button"
+            >
+              {busy ? "Working…" : "Review order"}
+            </button>
           )}
 
           {pendingPreview && (

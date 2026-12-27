@@ -565,6 +565,11 @@ input::placeholder {
   font-weight: 720;
 }
 
+.review-button {
+  width: 100%;
+  margin-top: 16px;
+}
+
 .preview-panel,
 .order-panel {
   margin-top: 24px;

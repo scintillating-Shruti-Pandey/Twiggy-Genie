@@ -95,15 +95,25 @@ def _latest_search_candidates(messages: list[dict[str, Any]]) -> list[dict[str, 
 
 def _restaurant_reference(user_text: str, messages: list[dict[str, Any]]) -> dict[str, Any] | None:
     reference = re.sub(r"[^a-z0-9]+", " ", user_text.casefold()).strip()
-    if not reference or len(reference.split()) > 6:
+    if not reference:
         return None
     matches: dict[str, dict[str, Any]] = {}
     for candidate in _latest_search_candidates(messages):
         name = candidate["restaurant_name"].casefold()
         normalized_name = re.sub(r"[^a-z0-9]+", " ", name).strip()
-        if reference in normalized_name or normalized_name in reference:
+        short_name = re.sub(r"\s+\d+$", "", normalized_name)
+        if any(
+            re.search(rf"\b{re.escape(alias)}\b", reference)
+            for alias in {normalized_name, short_name}
+            if alias
+        ):
             matches[candidate["restaurant_id"]] = candidate
     return next(iter(matches.values())) if len(matches) == 1 else None
+
+
+def _is_preview_request(user_text: str) -> bool:
+    normalized = user_text.casefold().strip().rstrip(".!?")
+    return bool(re.fullmatch(r"(?:please\s+)?(?:preview|review|show)\s+(?:my\s+)?(?:cart|order)(?:\s+please)?", normalized))
 
 
 _ORDER_STOPWORDS = {
@@ -472,7 +482,7 @@ def _grounded_tool_reply(name: str, value: Any, error: str | None = None) -> str
         if not dishes:
             return f"The returned menu for {value.get('name', 'this restaurant')} has no listed dishes."
         lines = [f"Menu for {value.get('name', 'this restaurant')}:"]
-        for dish in dishes[:6]:
+        for dish in dishes:
             if dish.get("eligible"):
                 lines.append(f"• {dish.get('name', 'Dish')} — ₹{dish.get('price', 'price unavailable')}; spice {dish.get('spice_level', 'not listed')}/5.")
         return "\n".join(lines) if len(lines) > 1 else "The returned menu has no dishes eligible for your profile."
@@ -696,6 +706,41 @@ async def run_agent_turn(
             await emit("text_delta", {"text": clarification})
             messages.append({"role": "assistant", "content": clarification})
             return messages[-MAX_HISTORY_MESSAGES:]
+    if _is_preview_request(user_text):
+        call_id = f"genie-order-preview-{len(messages)}"
+        messages.append({
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{
+                "id": call_id,
+                "type": "function",
+                "function": {"name": "preview_order", "arguments": {}},
+            }],
+        })
+        await emit("tool_started", {"name": "preview_order"})
+        try:
+            result = await session.call_tool("preview_order", {})
+            value = structured_result(result)
+            if getattr(result, "is_error", False):
+                error_text = json.dumps(value, ensure_ascii=False, default=str)[:300]
+                tool_content = error_text
+                reply = _grounded_tool_reply("preview_order", value, error_text)
+                await emit("tool_finished", {"name": "preview_order", "error": error_text})
+            else:
+                await on_preview(value)
+                preview = _preview_for_ui(value)
+                await emit("preview_ready", preview or {})
+                tool_content = json.dumps(_model_safe_result("preview_order", value), ensure_ascii=False, default=str)
+                reply = _grounded_tool_reply("preview_order", value)
+                await emit("tool_finished", {"name": "preview_order", "summary": _trace_summary(value)})
+        except Exception:
+            tool_content = "The order preview could not be created."
+            reply = "I couldn't prepare the cart preview. Please check the cart and try again."
+            await emit("tool_finished", {"name": "preview_order", "error": "The order preview could not be created"})
+        messages.append({"role": "tool", "tool_name": "preview_order", "content": tool_content, "tool_call_id": call_id})
+        messages.append({"role": "assistant", "content": reply})
+        await emit("text_delta", {"text": reply})
+        return messages[-MAX_HISTORY_MESSAGES:]
     restaurant = _restaurant_reference(user_text, messages) if has_commerce_context else None
     if restaurant is not None:
         call_id = f"genie-restaurant-followup-menu-{len(messages)}"
