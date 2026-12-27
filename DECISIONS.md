@@ -129,3 +129,11 @@ Official sources reviewed: [FastAPI async guidance](https://fastapi.tiangolo.com
 - **Reason:** ETA fallback derives a default coordinate from the profile city's restaurant coordinates. A free-form city such as Ayodhya cannot be resolved and causes a valid restaurant search to fail before results return. The official catalogue analysis records 20 restaurants in each of the six supported cities.
 - **Existing accounts:** No automatic account migration or profile rewrite. Existing users with an unsupported city must select a supported city through an available profile update or register a new demo account.
 - **Related agent compatibility:** Genie maps only clear natural-language aliases (`vegetarian`/`vegan` to `veg`, non-vegetarian variants to `nonveg`, and `eggitarian` to `eggetarian`) before calling the unchanged typed MCP search tool. Unknown labels still reach MCP validation and fail closed.
+
+## D12 — Menu follow-ups and dish eligibility
+
+- **Status:** Source remediation in progress on 2026-12-27; pending deployment verification.
+- **Decision:** After a menu lookup, a natural-language add request is resolved against dishes returned by that exact `get_menu` result. Genie only sends an `eligible=true` dish ID to `add_to_cart`; if multiple visibly distinct variants match, ask the user to choose. If matching dishes are all ineligible, explain the account restriction and do not try another ID. Backend checks remain authoritative.
+- **Reason:** A model may otherwise select an identically named dish from another restaurant in earlier chat history, which the one-restaurant cart correctly refuses. The screenshots showed a generic tool failure without the selected ID or structured refusal code, so the precise original cause is unverified.
+- **Jain case:** The local official dataset marks Tadka Express 33 Paneer Butter Masala rows `veg` and `jain_friendly=true`. This alone does not prove which dish ID or hosted database row was attempted. Do not weaken Jain enforcement; verify the selected ID and exact backend response after deployment.
+- **Ordering flow:** The cart Review order action calls `preview_order`; explicit user confirmation is still required before placement. A total above INR 2,000 requires a second explicit confirmation.

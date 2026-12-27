@@ -17,7 +17,7 @@ from . import commerce, orders
 from .agent import MAX_HISTORY_MESSAGES, open_user_mcp_session, run_agent_turn, structured_result
 from .agent_schemas import ChatTurnInput
 from .db import get_db_session, make_engine
-from .models import GenieConversation, User, UserAllergen
+from .models import GenieConversation, User, UserAllergen, UserProfile
 from .rate_limit import allow_attempt
 from .security import get_current_user, utc_now
 
@@ -115,6 +115,7 @@ def stream_chat(
     blocked_allergens = frozenset(
         db.scalars(select(UserAllergen.allergen).where(UserAllergen.user_id == user.id)).all()
     )
+    profile = db.get(UserProfile, user.id)
 
     async def stream():
         queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
@@ -141,6 +142,7 @@ def stream_chat(
                         emit,
                         on_preview,
                         blocked_allergens=blocked_allergens,
+                        diet=profile.diet if profile else "veg",
                     )
                 await asyncio.to_thread(_finish_turn, conversation_id, user_id, request_id, messages, pending_preview)
                 await queue.put(("done", {"conversation_id": str(conversation_id)}))
