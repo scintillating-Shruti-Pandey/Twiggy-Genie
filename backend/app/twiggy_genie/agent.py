@@ -270,6 +270,48 @@ def _cheapest_selection_answer(user_text: str, messages: list[dict[str, Any]]) -
     )
 
 
+def _other_dish_prices_answer(user_text: str, messages: list[dict[str, Any]]) -> str | None:
+    """List alternate prices for the last-added dish from the latest search."""
+    normalized = user_text.casefold()
+    if not re.search(r"\b(?:list|show|tell|what)\b", normalized) or not re.search(r"\bprices?\b", normalized):
+        return None
+    selected_result = next(
+        (message for message in reversed(messages) if message.get("role") == "tool" and message.get("tool_name") == "add_to_cart"),
+        None,
+    )
+    search_result = next(
+        (message for message in reversed(messages) if message.get("role") == "tool" and message.get("tool_name") == "search_restaurants"),
+        None,
+    )
+    if selected_result is None or search_result is None:
+        return None
+    try:
+        cart = json.loads(selected_result.get("content", "null"))
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(cart, dict) or not isinstance(cart.get("items"), list) or not cart["items"]:
+        return None
+    selected = cart["items"][-1]
+    if not isinstance(selected, dict) or not selected.get("name"):
+        return None
+    dish_name = re.sub(r"\s*\([^)]*\)", "", str(selected["name"])).strip().casefold()
+    requested_words = set(re.findall(r"[a-z]+", normalized))
+    if not set(dish_name.split()).intersection(requested_words):
+        return None
+    candidates = [
+        candidate for candidate in _order_candidates([search_result])
+        if re.sub(r"\s*\([^)]*\)", "", candidate["name"]).strip().casefold() == dish_name
+        and candidate.get("price") is not None
+        and candidate.get("dish_id") != selected.get("dish_id")
+    ]
+    if not candidates:
+        return f"I didn't find another matching {selected['name']} option in the latest search results."
+    candidates.sort(key=lambda item: (float(item["price"]), item["restaurant_name"]))
+    lines = [f"Other {selected['name']} prices from the latest search:"]
+    lines.extend(f"• {item['restaurant_name']} — ₹{float(item['price']):.2f}" for item in candidates)
+    return "\n".join(lines)
+
+
 def _is_preview_request(user_text: str) -> bool:
     normalized = user_text.casefold().strip().rstrip(".!?")
     return bool(re.fullmatch(r"(?:please\s+)?(?:preview|review|show)\s+(?:my\s+)?(?:cart|order)(?:\s+please)?", normalized))
@@ -908,6 +950,11 @@ async def run_agent_turn(
     if cheapest_answer is not None:
         await emit("text_delta", {"text": cheapest_answer})
         messages.append({"role": "assistant", "content": cheapest_answer})
+        return messages[-MAX_HISTORY_MESSAGES:]
+    other_prices_answer = _other_dish_prices_answer(user_text, messages)
+    if other_prices_answer is not None:
+        await emit("text_delta", {"text": other_prices_answer})
+        messages.append({"role": "assistant", "content": other_prices_answer})
         return messages[-MAX_HISTORY_MESSAGES:]
     if _is_preview_request(user_text):
         call_id = f"genie-order-preview-{len(messages)}"
