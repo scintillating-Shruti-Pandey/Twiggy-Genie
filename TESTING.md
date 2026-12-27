@@ -219,8 +219,9 @@ The full log says `psycopg.errors.UniqueViolation: duplicate key value violates 
 ## Comprehensive verification pass and Tiffin Darbar stale-menu regression (2026-12-27)
 
 - Backend `compileall` passed. OpenAPI generation passed with 29 paths and included `GET /api/orders`.
-- Frontend `npm run lint` and `npm run build` passed before the latest backend-only stale-menu correction.
+- Frontend `npm run lint` and `npm run build` passed; subsequent changes were backend-only.
 - Live local order-history route checks passed: authenticated list response, unauthenticated 401, `limit=51` validation rejection, and temporary-account cleanup. The test account had no orders.
 - Reproduced the Tiffin Darbar issue with an earlier Tadka Express `get_menu` result followed by a newer restaurant search. The resolver previously consulted an old menu. It now uses only the latest catalogue result and selects the Rasmalai candidate from the newer Tiffin Darbar search. The targeted pure-helper regression passed. A full model-driven multi-turn request has not passed yet.
+- A second screenshot showed Genie adding Dosa Co 87 Rasmalai (Large) at INR 100 after the user requested the cheapest matching option, then failing to answer “was it the cheapest one?”. Added a grounded deterministic comparison against matching items in the latest search. Its selected-cheapest helper case passed; full model-driven verification remains pending.
 - Started the official 40-intent local Ollama evaluation. It created its first temporary account but emitted no case result after several minutes; Ollama had no active model process. The run was interrupted before any order was placed, and the lone temporary account was removed. This run is blocked and has no valid success-rate result.
 - Historical full evaluation recorded above remains 35/40 (87.5%) with zero observed policy violations. It predates this latest correction and does not establish hidden-test, external MCP-client, or hosted deployment compliance.

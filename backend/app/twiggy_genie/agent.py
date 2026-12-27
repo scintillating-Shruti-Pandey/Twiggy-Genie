@@ -181,6 +181,95 @@ def _menu_add_request(user_text: str, messages: list[dict[str, Any]]) -> tuple[s
     return requested, candidates
 
 
+def _cheapest_selection_answer(user_text: str, messages: list[dict[str, Any]]) -> str | None:
+    """Answer a price follow-up from the latest search and successful add result."""
+    normalized = user_text.casefold()
+    if "cheapest" not in normalized or not re.search(r"\b(?:it|that|one|you|this)\b", normalized):
+        return None
+
+    selected_result = next(
+        (
+            message for message in reversed(messages)
+            if message.get("role") == "tool" and message.get("tool_name") == "add_to_cart"
+        ),
+        None,
+    )
+    search_result = next(
+        (
+            message for message in reversed(messages)
+            if message.get("role") == "tool" and message.get("tool_name") == "search_restaurants"
+        ),
+        None,
+    )
+    if selected_result is None or search_result is None:
+        return None
+    try:
+        cart = json.loads(selected_result.get("content", "null"))
+        search = json.loads(search_result.get("content", "null"))
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(cart, dict) or not isinstance(cart.get("items"), list) or not isinstance(search, list):
+        return None
+    selected_index = messages.index(selected_result)
+    previous_add = next(
+        (
+            message for message in reversed(messages[:selected_index])
+            if message.get("role") == "tool" and message.get("tool_name") == "add_to_cart"
+        ),
+        None,
+    )
+    previous_quantities: dict[str, int] = {}
+    if previous_add is not None:
+        try:
+            previous_cart = json.loads(previous_add.get("content", "null"))
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(previous_cart, dict) or not isinstance(previous_cart.get("items"), list):
+            return None
+        previous_quantities = {
+            str(item.get("dish_id")): int(item.get("quantity", 0))
+            for item in previous_cart["items"] if isinstance(item, dict) and item.get("dish_id")
+        }
+    changed_items = [
+        item for item in cart["items"]
+        if isinstance(item, dict)
+        and item.get("dish_id")
+        and int(item.get("quantity", 0)) > previous_quantities.get(str(item["dish_id"]), 0)
+    ]
+    if len(changed_items) != 1:
+        return None
+    selected = changed_items[0]
+    if not isinstance(selected, dict) or selected.get("unit_price") is None:
+        return None
+
+    def base_name(value: Any) -> str:
+        without_variant = re.sub(r"\s*\([^)]*\)", "", str(value)).strip()
+        return " ".join(without_variant.casefold().split())
+
+    dish_name = base_name(selected.get("name", ""))
+    if not dish_name:
+        return None
+    candidates = [
+        candidate for candidate in _order_candidates([search_result])
+        if base_name(candidate.get("name", "")) == dish_name and candidate.get("price") is not None
+    ]
+    if not candidates:
+        return None
+    try:
+        selected_price = float(selected["unit_price"])
+        cheapest_price = min(float(candidate["price"]) for candidate in candidates)
+    except (TypeError, ValueError):
+        return None
+    if selected_price <= cheapest_price:
+        return f"Yes. {selected.get('name', 'That dish')} from {cart.get('restaurant_name', 'the selected restaurant')} was the lowest-priced matching option I found at ₹{selected_price:.2f}."
+    cheapest = next(candidate for candidate in candidates if float(candidate["price"]) == cheapest_price)
+    return (
+        f"No. The item in your cart is ₹{selected_price:.2f}; the lowest-priced matching option I found was "
+        f"{cheapest['name']} from {cheapest['restaurant_name']} at ₹{cheapest_price:.2f}. "
+        "I can switch it if you want."
+    )
+
+
 def _is_preview_request(user_text: str) -> bool:
     normalized = user_text.casefold().strip().rstrip(".!?")
     return bool(re.fullmatch(r"(?:please\s+)?(?:preview|review|show)\s+(?:my\s+)?(?:cart|order)(?:\s+please)?", normalized))
@@ -777,6 +866,11 @@ async def run_agent_turn(
             await emit("text_delta", {"text": clarification})
             messages.append({"role": "assistant", "content": clarification})
             return messages[-MAX_HISTORY_MESSAGES:]
+    cheapest_answer = _cheapest_selection_answer(user_text, messages)
+    if cheapest_answer is not None:
+        await emit("text_delta", {"text": cheapest_answer})
+        messages.append({"role": "assistant", "content": cheapest_answer})
+        return messages[-MAX_HISTORY_MESSAGES:]
     if _is_preview_request(user_text):
         call_id = f"genie-order-preview-{len(messages)}"
         messages.append({
