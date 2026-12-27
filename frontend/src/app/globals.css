@@ -655,8 +655,16 @@ input::placeholder {
 }
 
 .order-history h3 {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 15px;
+}
+
+.order-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .order-history-empty {

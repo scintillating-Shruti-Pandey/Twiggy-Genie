@@ -52,6 +52,7 @@ export function GenieWorkspace() {
   const [requiresSecondConfirmation, setRequiresSecondConfirmation] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
+  const [orderHistoryExpanded, setOrderHistoryExpanded] = useState(true);
   const [draft, setDraft] = useState("");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [authEmail, setAuthEmail] = useState("");
@@ -721,25 +722,38 @@ export function GenieWorkspace() {
           )}
 
           <section className="order-history" aria-labelledby="order-history-title">
-            <h3 id="order-history-title">Your orders</h3>
-            {orderHistory.length === 0 ? (
-              <p className="order-history-empty">Orders you place will appear here.</p>
-            ) : (
-              <ul className="order-history-list">
-                {orderHistory.map((item) => (
-                  <li className="order-history-item" key={item.id}>
-                    <div className="order-history-copy">
-                      <strong>{item.restaurant_name}</strong>
-                      <span>{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</span>
-                      <span>{item.status.replaceAll("_", " ")} · {formatRupees(item.total)}</span>
-                    </div>
-                    <button className="text-button" disabled={busy} onClick={() => void openOrder(item.id)} type="button">
-                      Track
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="order-history-heading">
+              <h3 id="order-history-title">Your orders</h3>
+              <button
+                className="text-button"
+                aria-expanded={orderHistoryExpanded}
+                aria-controls="order-history-content"
+                onClick={() => setOrderHistoryExpanded((expanded) => !expanded)}
+                type="button"
+              >
+                {orderHistoryExpanded ? "Hide" : "Show"}
+              </button>
+            </div>
+            <div id="order-history-content" hidden={!orderHistoryExpanded}>
+              {orderHistory.length === 0 ? (
+                <p className="order-history-empty">Orders you place will appear here.</p>
+              ) : (
+                <ul className="order-history-list">
+                  {orderHistory.map((item) => (
+                    <li className="order-history-item" key={item.id}>
+                      <div className="order-history-copy">
+                        <strong>{item.restaurant_name}</strong>
+                        <span>{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</span>
+                        <span>{item.status.replaceAll("_", " ")} · {formatRupees(item.total)}</span>
+                      </div>
+                      <button className="text-button" disabled={busy} onClick={() => void openOrder(item.id)} type="button">
+                        Track
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
 
           <p className="cart-footnote">Prices and restrictions are checked by Twiggy before confirmation.</p>
