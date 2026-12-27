@@ -81,7 +81,7 @@ Approved normalized tables (implemented as SQLAlchemy metadata):
 | `dishes` | stable source `D####` unique ID; FK to restaurant; typed diet/Jain/spice/price/prep/rating; unique `(dish_id, restaurant_id)` for composite cart FK |
 | `dish_allergens` | FK to dish; one normalized row per listed allergen, unique `(dish_id, allergen)`; empty source lists produce zero rows and are not described as certified allergen-free |
 | `carts` | one active cart per user (unique constraint); version; nullable restaurant while empty |
-| `cart_items` | FKs to cart and dish including restaurant ID to prevent mixed restaurants; positive quantity; unique `(cart_id,dish_id)` |
+| `cart_items` | Composite primary key `(cart_id,dish_id)` permits multiple distinct dishes while preventing duplicate rows for one dish; FKs to cart and dish including restaurant ID; positive quantity |
 | `orders` | FK to user; lifecycle including terminal `CANCELLED`; frozen restaurant/address/totals/ETA snapshot; timestamps |
 | `order_items` | FK to order; source dish ID plus immutable dish-name/price/quantity/line-total snapshots |
 | `order_confirmations` | FK to user/cart; unique hash of random secret; cart version/hash, total, expiry, consumed timestamp |

@@ -144,12 +144,11 @@ class CartItem(Base):
     __tablename__ = "cart_items"
 
     cart_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("carts.id", ondelete="CASCADE"), primary_key=True)
-    dish_id: Mapped[str] = mapped_column(String(8), nullable=False)
+    dish_id: Mapped[str] = mapped_column(String(8), primary_key=True)
     restaurant_id: Mapped[str] = mapped_column(String(8), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     __table_args__ = (
         ForeignKeyConstraint(["dish_id", "restaurant_id"], ["dishes.id", "dishes.restaurant_id"], ondelete="RESTRICT", name="fk_cart_items_dish_restaurant"),
-        UniqueConstraint("cart_id", "dish_id", name="uq_cart_items_cart_dish"),
         CheckConstraint("quantity > 0", name="ck_cart_items_quantity"),
     )
 
