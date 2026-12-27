@@ -6,7 +6,7 @@ Date: 2026-12-27. The owner approved a synthetic-data-only Cloudflare Workers AI
 
 `compileall` passed for the edited adapter, settings, and probe script. A local `httpx2.MockTransport` exercise passed for the documented SSE format, including tool arguments split across stream chunks; it also verified the configured model, `store:false`, and that the authorization header is used without printing the token. The first mock fixture used malformed JSON text and failed before the fixture was corrected; the corrected mock passed.
 
-No live Cloudflare call has been made: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` were absent from the process environment. Before running the two-call probe, the owner must set those values locally and verify the account is on Workers Free with no paid overage enabled. No package was installed. This prototype does not establish model quality, deployed privacy configuration, quota usage, billing behaviour, or production readiness.
+The live two-request synthetic probe then passed. `search_restaurants` was selected with `{city: Bengaluru, diet: veg}` in 3.491 seconds; `get_menu` was selected with `{restaurant_id: R-SYNTH-001}` in 4.048 seconds. These calls used the pinned model and made no commerce-tool invocations. The output confirms basic streamed function-call selection and argument parsing only. After the probe, the owner shared a Cloudflare dashboard screenshot showing 10.96/10,000 Neurons used today. This confirms the displayed daily allocation and low usage, but the screenshot did not show the plan name or billing controls; the owner believes no payment method is attached. No full-agent or official-intent run has yet been made against Cloudflare. No package was installed. The probe does not establish overall model quality, deployment privacy configuration, or production readiness.
 
 ## Milestone 3 authentication/profile checks
 
@@ -136,6 +136,12 @@ $env:DATABASE_URL = $databaseUrlLine.Substring('DATABASE_URL='.Length)
 ```
 
 The script requires the official local dataset at `data/local/dataset/twiggy_genie_v1/intents.json`, a ready backend, and local database access for cleanup. It adds no dependency. A selected-case run uses `--ids 1 4`; `--limit N` runs the first N official cases. M9 did not change the exact eight-tool MCP contract.
+
+### Cloudflare synthetic subset (owner-run, 2026-12-27)
+
+The owner ran official intents 1–5 with the opt-in Cloudflare Workers AI backend and saved details to ignored `data/local/cloudflare-m9-intents-1-5.json`. The original harness reported all 5 official expectation checks passing, zero policy violations, 2.6 average tool calls, and 27.328 seconds average latency. This is a five-case subset, not a full-set result. The report's `$0` cost note was hardcoded to local Ollama and does not establish Cloudflare cost; the account dashboard screenshot showed 10.96/10,000 Neurons used that day, but did not establish billing plan or overage settings. The owner reports no payment details are attached. Exact financial cost and provider attribution in that original JSON are unverified.
+
+Review of the saved intent 5 outcome found that the request named 10 Paneer Biryanis, while the preview contained 10 Paneer Butter Masalas at INR 341 each. The official high-value confirmation check passed, but the named dish was not fulfilled. The Pune catalogue has no Paneer Biryani entry, so this is a semantic mismatch rather than an available-item order. `evaluate_intents.py` now reports official expectation results separately from semantic mismatches, and its `--model-provider cloudflare-workers-ai` label reports cost as unknown. The backend now checks a named dish against eligible catalogue results before `add_to_cart`, and refuses to preview a substitute. Offline compilation and focused helper checks passed; the Cloudflare live cases have not yet been rerun against this guard.
 
 ## Milestone 5 backend guardrail checks
 

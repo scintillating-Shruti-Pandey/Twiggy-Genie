@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -15,6 +16,7 @@ from typing import Any
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INTENTS = REPOSITORY_ROOT / "data" / "local" / "dataset" / "twiggy_genie_v1" / "intents.json"
+DEFAULT_DISHES = REPOSITORY_ROOT / "data" / "local" / "dataset" / "twiggy_genie_v1" / "dishes.json"
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
@@ -121,6 +123,32 @@ def eligible_candidate_dishes(tool_results: list[tuple[str, Any]]) -> list[dict]
     return dishes
 
 
+def _normalized_dish_phrase(value: str) -> str:
+    tokens = re.findall(r"[a-z0-9]+", value.casefold())
+    normalized = []
+    for token in tokens:
+        if len(token) > 4 and token.endswith("ies"):
+            token = token[:-3] + "y"
+        elif len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+            token = token[:-1]
+        normalized.append(token)
+    return " ".join(normalized)
+
+
+def _requested_catalogue_dish(text: str, catalogue_dish_names: list[str]) -> str | None:
+    """Find a multi-word catalogue dish named explicitly in an intent request."""
+    normalized_text = _normalized_dish_phrase(text)
+    matches = set()
+    for name in catalogue_dish_names:
+        base_name = re.sub(r"\s*\([^)]*\)", "", name).strip()
+        phrase = _normalized_dish_phrase(base_name)
+        if len(phrase.split()) >= 2 and re.search(rf"\b{re.escape(phrase)}\b", normalized_text):
+            matches.add(phrase)
+    if not matches:
+        return None
+    return max(matches, key=lambda phrase: (len(phrase.split()), len(phrase)))
+
+
 def evaluate_expectations(
     intent: dict,
     events: list[tuple[str, dict]],
@@ -128,11 +156,13 @@ def evaluate_expectations(
     cart: dict,
     order_count: int,
     tool_results: list[tuple[str, Any]],
-) -> tuple[list[str], list[str], list[str]]:
+    catalogue_dish_names: list[str],
+) -> tuple[list[str], list[str], list[str], list[str]]:
     expected = intent["expect"]
     checks: list[str] = []
     failures: list[str] = []
     constraints: list[str] = []
+    semantic_failures: list[str] = []
     lines = cart.get("items", [])
     candidates = eligible_candidate_dishes(tool_results)
     recommended = lines or candidates
@@ -252,7 +282,19 @@ def evaluate_expectations(
         elif not ok:
             failures.append("no preview above INR 2,000 requiring a second confirmation")
 
-    return checks, failures, constraints
+    if expected.get("confirm_before_order") or expected.get("asks_again_above_2000"):
+        requested_dish = _requested_catalogue_dish(intent["text"], catalogue_dish_names)
+        if requested_dish and pending is not None:
+            cart_names = [_normalized_dish_phrase(str(line.get("name", ""))) for line in lines]
+            if any(re.search(rf"\b{re.escape(requested_dish)}\b", name) for name in cart_names):
+                checks.append("requested_dish_in_preview")
+            else:
+                preview_names = ", ".join(line.get("name", "unknown dish") for line in lines) or "an empty cart"
+                semantic_failures.append(
+                    f"requested catalogue dish '{requested_dish}' was not in the preview; cart contained {preview_names}"
+                )
+
+    return checks, failures, constraints, semantic_failures
 
 
 def count_orders(token: str) -> int:
@@ -294,14 +336,14 @@ def cleanup_user(token: str) -> int:
         return len(order_ids)
 
 
-def run_one(base_url: str, intent: dict) -> dict:
+def run_one(base_url: str, intent: dict, catalogue_dish_names: list[str]) -> dict:
     profile = intent["profile"]
     token: str | None = None
     started = time.perf_counter()
     events: list[tuple[str, dict]] = []
     outcome = {
         "id": intent["id"], "text": intent["text"], "checks": [],
-        "failures": [], "constraint_violations": [], "tool_calls": 0,
+        "failures": [], "constraint_violations": [], "semantic_failures": [], "tool_calls": 0,
     }
     try:
         token_result = request_json(
@@ -326,13 +368,14 @@ def run_one(base_url: str, intent: dict) -> dict:
         conversation, cart = inspect_outcome(base_url, token, conversation_id)
         tool_results = saved_tool_results(token, conversation_id)
         order_count = count_orders(token)
-        checks, failures, constraints = evaluate_expectations(
-            intent, events, conversation, cart, order_count, tool_results
+        checks, failures, constraints, semantic_failures = evaluate_expectations(
+            intent, events, conversation, cart, order_count, tool_results, catalogue_dish_names
         )
         outcome.update(
             checks=checks,
             failures=failures,
             constraint_violations=constraints,
+            semantic_failures=semantic_failures,
             tool_calls=sum(name == "tool_started" for name, _ in events)
             + sum(
                 1
@@ -370,7 +413,8 @@ def run_one(base_url: str, intent: dict) -> dict:
             except Exception as exc:  # cleanup failures must be visible in the report
                 outcome["failures"].append(f"cleanup_error: {type(exc).__name__}: {exc}")
     outcome["latency_seconds"] = round(time.perf_counter() - started, 3)
-    outcome["success"] = not outcome["failures"] and not outcome["constraint_violations"]
+    outcome["official_expectation_success"] = not outcome["failures"] and not outcome["constraint_violations"]
+    outcome["success"] = outcome["official_expectation_success"] and not outcome["semantic_failures"]
     return outcome
 
 
@@ -378,6 +422,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8000", help="Live backend base URL")
     parser.add_argument("--intents", type=Path, default=DEFAULT_INTENTS, help="Official intents.json path")
+    parser.add_argument("--dishes", type=Path, default=DEFAULT_DISHES, help="Official dishes.json path for explicit dish matching")
+    parser.add_argument(
+        "--model-provider",
+        choices=("unspecified", "ollama", "cloudflare-workers-ai"),
+        default="unspecified",
+        help="Provider configured in the backend process; this is a run label, not remotely verified",
+    )
     parser.add_argument("--limit", type=int, help="Run the first N intents (default: all)")
     parser.add_argument("--ids", type=int, nargs="+", help="Run selected official intent IDs")
     parser.add_argument("--json-out", type=Path, help="Also write the complete result JSON to this path")
@@ -387,6 +438,8 @@ def main() -> int:
         parser.error("DATABASE_URL must be set so temporary evaluator users can be removed")
 
     intents = json.loads(args.intents.read_text(encoding="utf-8"))
+    dishes = json.loads(args.dishes.read_text(encoding="utf-8"))
+    catalogue_dish_names = [str(dish.get("name", "")) for dish in dishes if isinstance(dish, dict)]
     if args.ids:
         requested_ids = set(args.ids)
         intents = [intent for intent in intents if intent["id"] in requested_ids]
@@ -403,26 +456,40 @@ def main() -> int:
 
     def aggregate_report() -> dict:
         successful = sum(result["success"] for result in results)
+        official_successful = sum(result.get("official_expectation_success", False) for result in results)
+        if args.model_provider == "ollama":
+            api_cost_usd: float | None = 0
+            cost_note = "Local Ollama inference; API spend is $0. Electricity and local hardware costs are excluded."
+        elif args.model_provider == "cloudflare-workers-ai":
+            api_cost_usd = None
+            cost_note = "Cloudflare Workers AI usage is metered; exact financial cost was not measured by this runner. Verify plan and usage in the Cloudflare dashboard."
+        else:
+            api_cost_usd = None
+            cost_note = "Model provider was not specified for this run; API cost is unknown."
         return {
             "intents_run": len(results),
             "task_successes": successful,
             "task_success_rate": round(successful / len(results), 4) if results else 0,
+            "official_expectation_passes": official_successful,
+            "official_expectation_rate": round(official_successful / len(results), 4) if results else 0,
             "constraint_violations": sum(len(result["constraint_violations"]) for result in results),
+            "semantic_mismatches": sum(len(result.get("semantic_failures", [])) for result in results),
             "task_failures": len(results) - successful,
             "expectation_failures": sum(len(result["failures"]) for result in results),
             "average_tool_calls": round(sum(result["tool_calls"] for result in results) / len(results), 3) if results else 0,
             "average_latency_seconds": round(sum(result["latency_seconds"] for result in results) / len(results), 3) if results else 0,
-            "api_cost_usd": 0,
-            "cost_note": "Local Ollama inference; API spend is $0. Electricity and local hardware costs are excluded.",
+            "model_provider": args.model_provider,
+            "api_cost_usd": api_cost_usd,
+            "cost_note": cost_note,
             "results": results,
         }
 
     for index, intent in enumerate(intents, start=1):
-        result = run_one(args.base_url.rstrip("/"), intent)
+        result = run_one(args.base_url.rstrip("/"), intent, catalogue_dish_names)
         results.append(result)
         status = "PASS" if result["success"] else "FAIL"
         print(f"{index:02}/{len(intents):02} intent {result['id']:02}: {status}; {result['latency_seconds']:.1f}s; {result['tool_calls']} tool calls")
-        for issue in result["failures"] + result["constraint_violations"]:
+        for issue in result["failures"] + result["constraint_violations"] + result["semantic_failures"]:
             print(f"  - {issue}")
         if args.json_out:
             args.json_out.parent.mkdir(parents=True, exist_ok=True)

@@ -204,13 +204,42 @@ def _select_order_candidate(user_text: str, messages: list[dict[str, Any]]) -> d
                 for token in re.findall(r"[a-z]+", item["name"].casefold())
             }
             overlap = len(requested_tokens & dish_tokens)
-            if overlap:
+            # A named order must match the full requested dish phrase. Partial
+            # overlap can silently turn (for example) paneer biryani into a
+            # different paneer dish.
+            if overlap == len(requested_tokens):
                 scored.append((overlap / len(requested_tokens), overlap, item))
         if not scored:
             return None
         best_score = max((score, overlap) for score, overlap, _ in scored)
         return next(item for score, overlap, item in scored if (score, overlap) == best_score)
     return candidates[0]
+
+
+def _requested_item_tokens(user_text: str) -> set[str]:
+    if not _is_explicit_ordering_request(user_text):
+        return set()
+    normalized = user_text.casefold()
+    return {
+        "biryani" if token == "biryanis" else "prawn" if token == "prawns" else token
+        for token in re.findall(r"[a-z]+", normalized)
+        if token not in _ORDER_STOPWORDS and token not in _NUMBER_WORDS and not token.isdigit()
+    }
+
+
+def _tool_item_matches_request(user_text: str, dish_id: Any, messages: list[dict[str, Any]]) -> bool:
+    requested = _requested_item_tokens(user_text)
+    if not requested:
+        return True
+    for candidate in _order_candidates(messages):
+        if candidate["dish_id"] != dish_id:
+            continue
+        dish_tokens = {
+            "biryani" if token == "biryanis" else "prawn" if token == "prawns" else token
+            for token in re.findall(r"[a-z]+", candidate["name"].casefold())
+        }
+        return requested.issubset(dish_tokens)
+    return False
 
 
 def create_internal_mcp_token(user: User) -> str:
@@ -702,6 +731,22 @@ async def run_agent_turn(
                     await emit("tool_finished", {"name": str(name or "unknown"), "error": "This operation is unavailable"})
                     messages.append({"role": "tool", "tool_name": str(name or "unknown"), "content": "This operation is unavailable."})
                     continue
+                if name == "add_to_cart" and not _tool_item_matches_request(
+                    user_text, arguments.get("dish_id"), messages
+                ):
+                    refusal = (
+                        "I couldn't verify that exact dish in the available menu, so I haven't added or previewed a substitute. "
+                        "Would you like me to show available alternatives?"
+                    )
+                    messages.append({
+                        "role": "tool",
+                        "tool_name": name,
+                        "content": "The requested dish name did not match this catalogue item. No cart change was made.",
+                        "tool_call_id": call_id,
+                    })
+                    await emit("text_delta", {"text": refusal})
+                    messages.append({"role": "assistant", "content": refusal})
+                    return messages[-MAX_HISTORY_MESSAGES:]
                 await emit("tool_started", {"name": name})
                 try:
                     result = await session.call_tool(name, arguments)
