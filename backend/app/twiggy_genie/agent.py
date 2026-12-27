@@ -77,6 +77,19 @@ _BULK_ADD_REFERENCE = re.compile(
     r"\b(?:add|put|include)\b.*\b(?:all|both|these|those|everything|them)\b.*\b(?:to|in)\s+(?:my\s+)?(?:cart|basket)\b",
     re.IGNORECASE,
 )
+_PRICE_RANKING_WORDS = frozenset({
+    "cheap", "cheapest", "cheaper", "costly", "expensive", "highest", "least", "lowest",
+    "most", "price", "priced", "priciest", "pricier", "too",
+})
+
+
+def _requested_price_ranking(user_text: str) -> str | None:
+    normalized = user_text.casefold()
+    if re.search(r"\b(?:priciest|most\s+expensive|highest\s+priced|highest\s+price|costliest)\b", normalized):
+        return "highest"
+    if re.search(r"\b(?:cheapest|least\s+expensive|lowest\s+priced|lowest\s+price)\b", normalized):
+        return "lowest"
+    return None
 
 
 def _normalize_search_diet(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -125,7 +138,9 @@ def _menu_add_request(user_text: str, messages: list[dict[str, Any]]) -> tuple[s
     requested_tokens = {
         "biryani" if token == "biryanis" else token
         for token in re.findall(r"[a-z]+", requested.casefold())
-        if token not in _ORDER_STOPWORDS and token not in {"add", "also", "cart", "basket", "my", "the", "to"}
+        if token not in _ORDER_STOPWORDS
+        and token not in _PRICE_RANKING_WORDS
+        and token not in {"add", "also", "cart", "basket", "my", "the", "to"}
     }
     if not requested_tokens:
         return None
@@ -901,6 +916,23 @@ async def run_agent_turn(
             await emit("text_delta", {"text": reason})
             messages.append({"role": "assistant", "content": reason})
             return messages[-MAX_HISTORY_MESSAGES:]
+        price_ranking = _requested_price_ranking(user_text)
+        if price_ranking is not None:
+            ranked: list[tuple[dict[str, Any], float]] = []
+            for dish in eligible:
+                try:
+                    ranked.append((dish, float(dish["price"])))
+                except (KeyError, TypeError, ValueError):
+                    continue
+            if not ranked:
+                clarification = "I couldn't compare prices in the current results, so I haven't added anything. Would you like to choose a listed dish?"
+                await emit("text_delta", {"text": clarification})
+                messages.append({"role": "assistant", "content": clarification})
+                return messages[-MAX_HISTORY_MESSAGES:]
+            selected_price = (
+                max if price_ranking == "highest" else min
+            )(price for _, price in ranked)
+            eligible = [dish for dish, price in ranked if price == selected_price]
         restaurant_names = {
             str(dish.get("_restaurant_name"))
             for dish in eligible
